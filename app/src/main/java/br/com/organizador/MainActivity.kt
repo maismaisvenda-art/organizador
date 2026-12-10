@@ -1,0 +1,442 @@
+package br.com.organizador
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Organizador — app Android.
+ * A interface (pastas, senhas, editor) roda em index.html dentro de um WebView.
+ * Esta classe dá ao app os poderes nativos do celular:
+ *  - abrir as pastas reais (Downloads, Documentos, WhatsApp, Câmera…)
+ *  - salvar arquivos em Download/Organizador
+ *  - enviar arquivos e textos direto para o WhatsApp
+ *  - seletor de arquivos do Android
+ */
+class MainActivity : ComponentActivity() {
+
+    private lateinit var web: WebView
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private class Tx(val file: File, val name: String, val mime: String)
+    private val transfers = ConcurrentHashMap<String, Tx>()
+    private val storageRoot: File get() = Environment.getExternalStorageDirectory()
+
+    private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val cb = fileCallback
+        fileCallback = null
+        if (cb != null) {
+            val uris = mutableListOf<Uri>()
+            val data = res.data
+            if (res.resultCode == RESULT_OK && data != null) {
+                data.clipData?.let { c -> for (i in 0 until c.itemCount) uris.add(c.getItemAt(i).uri) }
+                if (uris.isEmpty()) data.data?.let { uris.add(it) }
+            }
+            cb.onReceiveValue(uris.toTypedArray())
+        }
+    }
+
+    private val legacyPerms =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { notifyPermission() }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        File(cacheDir, "tx").deleteRecursively()
+        File(cacheDir, "share").deleteRecursively()
+
+        val root = FrameLayout(this)
+        root.setBackgroundColor(ContextCompat.getColor(this, R.color.bg))
+        web = WebView(this)
+        root.addView(web, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/phone/", PhoneFiles())
+            .build()
+
+        with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = true
+            mediaPlaybackRequiresUserGesture = false
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+        }
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                loader.shouldInterceptRequest(request.url)
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.host == "appassets.androidplatform.net") return false
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, u))
+                } catch (e: ActivityNotFoundException) {
+                    Toast.makeText(this@MainActivity, "Nenhum app abre este link", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+        }
+
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView,
+                cb: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = cb
+                val onlyImages = params.acceptTypes.any { it.startsWith("image") }
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = if (onlyImages) "image/*" else "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                }
+                return try {
+                    chooser.launch(intent); true
+                } catch (e: Exception) {
+                    fileCallback = null; false
+                }
+            }
+        }
+
+        web.addJavascriptInterface(Bridge(), "Android")
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("window.__back?window.__back():false") { r ->
+                    if (r != "true") moveTaskToBack(true)
+                }
+            }
+        })
+
+        if (savedInstanceState == null) web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+        else web.restoreState(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        web.onResume()
+        notifyPermission()
+    }
+
+    override fun onPause() {
+        web.onPause()
+        super.onPause()
+    }
+
+    /* ---------------- permissões ---------------- */
+
+    private fun hasStorage(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestStorage() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            legacyPerms.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
+        }
+    }
+
+    private fun notifyPermission() {
+        if (::web.isInitialized) web.evaluateJavascript("window.__onPermission&&window.__onPermission(${hasStorage()})", null)
+    }
+
+    /* ---------------- utilidades ---------------- */
+
+    private fun mimeOf(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+    }
+
+    private fun safeName(n: String) = n.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "arquivo" }
+
+    private fun allowed(f: File): Boolean = try {
+        f.canonicalPath.startsWith(storageRoot.canonicalPath)
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        var f = File(dir, name)
+        val base = name.substringBeforeLast('.', name)
+        val ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
+        var n = 2
+        while (f.exists()) f = File(dir, "$base ($n)$ext").also { n++ }
+        return f
+    }
+
+    private fun uriFor(f: File): Uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+
+    private fun shareIntent(base: Intent, whatsapp: Boolean) {
+        runOnUiThread {
+            if (whatsapp) {
+                for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+                    try {
+                        startActivity(Intent(base).setPackage(pkg))
+                        return@runOnUiThread
+                    } catch (_: ActivityNotFoundException) {
+                    }
+                }
+                Toast.makeText(this, "WhatsApp não encontrado. Escolha outro app.", Toast.LENGTH_SHORT).show()
+            }
+            try {
+                startActivity(Intent.createChooser(base, "Enviar com…"))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun shareFile(f: File, mime: String, whatsapp: Boolean) {
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = mime.ifBlank { "*/*" }
+            putExtra(Intent.EXTRA_STREAM, uriFor(f))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        shareIntent(i, whatsapp)
+    }
+
+    private fun viewFile(f: File, mime: String) {
+        val i = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uriFor(f), mime.ifBlank { "*/*" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runOnUiThread {
+            try {
+                startActivity(Intent.createChooser(i, "Abrir com…"))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Nenhum app abre este arquivo", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun saveToDownloads(src: File, name: String, mime: String): String {
+        val clean = safeName(name)
+        if (Build.VERSION.SDK_INT >= 29) {
+            val v = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, clean)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime.ifBlank { mimeOf(clean) })
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Organizador")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)
+                ?: throw Exception("O Android não deixou criar o arquivo")
+            contentResolver.openOutputStream(uri)!!.use { out -> FileInputStream(src).use { it.copyTo(out) } }
+            v.clear()
+            v.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            contentResolver.update(uri, v, null, null)
+            return "Download/Organizador/$clean"
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            runOnUiThread { requestStorage() }
+            throw Exception("Permita o acesso ao armazenamento e tente de novo")
+        }
+        @Suppress("DEPRECATION")
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Organizador")
+        dir.mkdirs()
+        val out = uniqueFile(dir, clean)
+        src.copyTo(out)
+        return "Download/Organizador/${out.name}"
+    }
+
+    /* ---------------- arquivos do celular servidos ao WebView ---------------- */
+
+    private inner class PhoneFiles : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse {
+            return try {
+                val p = String(Base64.decode(path, Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
+                val f = File(p)
+                if (!hasStorage() || !allowed(f) || !f.isFile) notFound()
+                else WebResourceResponse(mimeOf(f.name), null, FileInputStream(f))
+            } catch (e: Exception) {
+                notFound()
+            }
+        }
+
+        private fun notFound() =
+            WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }
+
+    /* ---------------- ponte com a interface (JavaScript) ---------------- */
+
+    inner class Bridge {
+        @JavascriptInterface
+        fun hasAllFiles(): Boolean = hasStorage()
+
+        @JavascriptInterface
+        fun requestAllFiles() = runOnUiThread { requestStorage() }
+
+        @JavascriptInterface
+        fun roots(): String {
+            val r = storageRoot
+            val list = listOf(
+                "Downloads" to Environment.DIRECTORY_DOWNLOADS,
+                "Documentos" to Environment.DIRECTORY_DOCUMENTS,
+                "Câmera" to "DCIM/Camera",
+                "Imagens" to Environment.DIRECTORY_PICTURES,
+                "WhatsApp" to "Android/media/com.whatsapp/WhatsApp/Media",
+                "WhatsApp (antigo)" to "WhatsApp/Media",
+                "Músicas" to Environment.DIRECTORY_MUSIC,
+                "Vídeos" to Environment.DIRECTORY_MOVIES,
+                "Armazenamento interno" to ""
+            )
+            val out = JSONArray()
+            for ((label, rel) in list) {
+                val f = if (rel.isEmpty()) r else File(r, rel)
+                if (f.isDirectory) out.put(JSONObject().put("name", label).put("path", f.absolutePath))
+            }
+            return out.toString()
+        }
+
+        @JavascriptInterface
+        fun listDir(path: String): String {
+            val dir = File(path)
+            if (!hasStorage()) return JSONObject().put("error", "Sem permissão").toString()
+            if (!allowed(dir) || !dir.isDirectory) return JSONObject().put("error", "Pasta não encontrada").toString()
+            val files = dir.listFiles() ?: return JSONObject().put("error", "O Android não deixou abrir esta pasta").toString()
+            val arr = JSONArray()
+            files.filter { !it.name.startsWith(".") }
+                .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+                .forEach { f ->
+                    arr.put(
+                        JSONObject().put("name", f.name).put("path", f.absolutePath)
+                            .put("dir", f.isDirectory).put("size", if (f.isFile) f.length() else 0)
+                            .put("modified", f.lastModified())
+                    )
+                }
+            return JSONObject().put("path", dir.absolutePath).put("name", dir.name).put("entries", arr).toString()
+        }
+
+        @JavascriptInterface
+        fun listTree(path: String): String {
+            val top = File(path)
+            if (!hasStorage() || !allowed(top) || !top.isDirectory) return JSONObject().put("error", "Pasta não encontrada").toString()
+            val arr = JSONArray()
+            val base = top.parentFile?.absolutePath?.length?.plus(1) ?: 0
+            top.walkTopDown()
+                .onEnter { !it.name.startsWith(".") || it == top }
+                .filter { it.isFile && !it.name.startsWith(".") }
+                .take(3000)
+                .forEach { f ->
+                    arr.put(
+                        JSONObject().put("name", f.name).put("path", f.absolutePath)
+                            .put("rel", f.absolutePath.substring(base)).put("size", f.length())
+                            .put("modified", f.lastModified())
+                    )
+                }
+            return JSONObject().put("files", arr).toString()
+        }
+
+        /** Recebe um arquivo do JavaScript em pedaços (base64). */
+        @JavascriptInterface
+        fun begin(name: String, mime: String): String {
+            val dir = File(cacheDir, "tx").apply { mkdirs() }
+            val id = UUID.randomUUID().toString()
+            val f = File(dir, id)
+            f.writeBytes(ByteArray(0))
+            transfers[id] = Tx(f, name, mime)
+            return id
+        }
+
+        @JavascriptInterface
+        fun chunk(id: String, b64: String) {
+            val tx = transfers[id] ?: return
+            FileOutputStream(tx.file, true).use { it.write(Base64.decode(b64, Base64.DEFAULT)) }
+        }
+
+        @JavascriptInterface
+        fun finish(id: String, action: String): String {
+            val tx = transfers.remove(id) ?: return "erro:Transferência não encontrada"
+            return try {
+                when (action) {
+                    "save" -> "ok:" + saveToDownloads(tx.file, tx.name, tx.mime)
+                    "whatsapp", "share", "open" -> {
+                        val dir = File(cacheDir, "share").apply { mkdirs() }
+                        val f = File(dir, safeName(tx.name))
+                        tx.file.copyTo(f, true)
+                        val mime = tx.mime.ifBlank { mimeOf(f.name) }
+                        if (action == "open") viewFile(f, mime) else shareFile(f, mime, action == "whatsapp")
+                        "ok:"
+                    }
+                    else -> "erro:Ação desconhecida"
+                }
+            } catch (e: Exception) {
+                "erro:" + (e.message ?: "Falha")
+            } finally {
+                tx.file.delete()
+            }
+        }
+
+        @JavascriptInterface
+        fun shareText(text: String) {
+            val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+            shareIntent(i, true)
+        }
+
+        @JavascriptInterface
+        fun openPath(path: String) {
+            val f = File(path)
+            if (allowed(f) && f.isFile) viewFile(f, mimeOf(f.name))
+        }
+
+        @JavascriptInterface
+        fun sharePath(path: String, whatsapp: Boolean) {
+            val f = File(path)
+            if (allowed(f) && f.isFile) shareFile(f, mimeOf(f.name), whatsapp)
+        }
+    }
+}

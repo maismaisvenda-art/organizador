@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organizador de arquivos</title>
+<meta name="claude:search" content="Organizador de arquivos pessoal com pastas dentro de pastas, pastas protegidas por senha com criptografia e um editor de texto completo. A pessoa importa arquivos do celular, organiza tudo por tipo automaticamente, escreve notas formatadas e envia textos pelo WhatsApp. Parece um gerenciador de arquivos de celular com pastas amarelas, cartões e um editor estilo processador de texto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,700;1,7..72,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, practical, a tool you trust with private things
+   IDEA: a filing cabinet — manila folders with tabs, a locked drawer
+   PICTURE: the working grid of folders itself, amber folders on a clean ground
+   COLOUR and TYPE: white / charcoal, manila amber folders, cobalt accent; Figtree UI, Literata for the page being written
+   LAYOUT: fixed app shell — header, breadcrumb tabs, scrolling grid, floating New button; editor and viewer as full screens */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#131313);--ink:light-dark(#171717,#f1f0ec);--mute:light-dark(#6c6b67,#a3a29c);--card:light-dark(#ffffff,#1d1d1c);--soft:light-dark(#f3f2ee,#242422);--line:light-dark(#e5e3dd,#2f2f2c);--line2:light-dark(#c9c6bd,#4a4945);--sheet:light-dark(#ffffff,#2a2a28);--acc:light-dark(#1f45d6,#8aa2ff);--accInk:light-dark(#ffffff,#0d1640);--dan:light-dark(#c8321f,#ff8a78);--wa:#1faa59}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;height:100dvh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;border-radius:10px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i.sm{width:14px;height:14px}
+.ibtn{width:44px;height:44px;display:grid;place-items:center;flex:none}.ibtn:hover{background:var(--soft)}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;background:var(--soft);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit}
+.btn.pri{background:var(--acc);color:var(--accInk)}.btn.dan{background:var(--dan);color:#fff}.btn.ghost{background:none}
+.btn.wa{background:var(--wa);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd772"/><stop offset="1" stop-color="#eda51d"/></linearGradient>
+<symbol id="i-folder" viewBox="0 0 64 52"><path d="M3 9a5 5 0 0 1 5-5h15c1.4 0 2.6.6 3.5 1.6L31 10h25a5 5 0 0 1 5 5v5H3z" style="fill:#c98410"/><rect x="2" y="15" width="60" height="35" rx="5" style="fill:url(#gf)"/><rect x="5" y="17" width="54" height="2.5" rx="1.25" style="fill:#fff;opacity:.5"/><rect x="2" y="44" width="60" height="6" rx="3" style="fill:#000;opacity:.06"/></symbol>
+<symbol id="i-file" viewBox="0 0 48 60"><path d="M7 2h23l15 15v36a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z" style="fill:var(--sheet);stroke:var(--line2);stroke-width:2"/><path d="M30 2v10a5 5 0 0 0 5 5h10" style="fill:none;stroke:var(--line2);stroke-width:2"/></symbol>
+<symbol id="i-note" viewBox="0 0 48 60"><path d="M7 2h23l15 15v36a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z" style="fill:var(--sheet);stroke:var(--acc);stroke-width:2"/><path d="M30 2v10a5 5 0 0 0 5 5h10" style="fill:none;stroke:var(--acc);stroke-width:2"/><path d="M10 26h28M10 33h28M10 40h20" style="stroke:var(--acc);stroke-width:2.5;stroke-linecap:round;opacity:.7"/></symbol>
+</defs></svg>
+
+<style>
+.top{display:flex;align-items:center;gap:4px;padding:8px max(3vw,8px);border-bottom:1px solid var(--line);background:var(--bg)}
+.top h1{font-size:20px;line-height:1.2;margin:0 6px;font-weight:800;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srch{flex:1;display:none;align-items:center;gap:6px;background:var(--soft);border-radius:12px;padding:0 10px;height:44px}
+.srch input{flex:1;border:0;background:none;font-size:16px;outline:none}
+.top.s .srch{display:flex}.top.s h1{display:none}
+.crumbs{display:flex;align-items:center;gap:2px;overflow-x:auto;padding:6px max(3vw,8px) 0;white-space:nowrap;scrollbar-width:none}
+.crumbs button{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px 10px 0 0;font-size:14px;font-weight:600;color:var(--mute);background:var(--soft);flex:none}
+.crumbs button:last-child{background:#f6c04a;color:#3a2a05}
+.crumbs span{color:var(--line2);flex:none}
+.bar{display:flex;align-items:center;gap:8px;padding:8px max(3vw,8px);border-top:3px solid #f6c04a;font-size:14px;color:var(--mute)}
+.bar .cnt{flex:1}
+.bar select{height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 8px;font-size:14px}
+</style>
+<header class="top" id="top">
+  <button class="ibtn" id="back" aria-label="Voltar" hidden></button>
+  <h1 id="title">Meus arquivos</h1>
+  <label class="srch"><span id="sIco"></span><input id="q" type="search" placeholder="Buscar em tudo…" aria-label="Buscar"></label>
+  <button class="ibtn" id="sBtn" aria-label="Buscar"></button>
+  <button class="ibtn" id="mBtn" aria-label="Menu"></button>
+</header>
+<nav class="crumbs" id="crumbs" aria-label="Caminho"></nav>
+<div class="bar"><span class="cnt" id="cnt"></span>
+  <select id="sort" aria-label="Ordenar"><option value="name">Nome</option><option value="recent">Recentes</option><option value="size">Tamanho</option><option value="type">Tipo</option></select>
+  <button class="ibtn" id="vBtn" aria-label="Mudar visualização"></button>
+</div>
+
+<style>
+main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;max-width:1240px;margin:0 auto}
+.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 10px 12px;text-align:center;cursor:pointer;transition:transform .15s,box-shadow .15s;user-select:none;-webkit-user-select:none}
+.card:hover{box-shadow:0 6px 18px -8px rgba(0,0,0,.25);transform:translateY(-1px)}
+.ico{width:72px;height:60px;margin:0 auto 10px;position:relative;display:grid;place-items:center}
+.ico>svg{width:100%;height:100%}.ico>svg.sh{width:48px;height:60px}
+.ico img{width:72px;height:60px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.ext{position:absolute;left:4px;bottom:6px;font-size:10px;font-weight:800;letter-spacing:.02em;color:#fff;padding:2px 5px;border-radius:5px;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lk{position:absolute;right:2px;bottom:2px;width:26px;height:26px;border-radius:50%;background:#2b2b2b;color:#ffd772;display:grid;place-items:center;border:2px solid var(--card)}
+.lk .i{width:14px;height:14px}.lk.open{background:var(--acc);color:var(--accInk)}
+.nm{font-weight:650;font-size:14px;line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{font-size:12px;color:var(--mute);margin-top:2px}
+.kb{position:absolute;top:4px;right:4px;width:40px;height:40px;display:grid;place-items:center;color:var(--mute)}
+.kb .i{stroke-width:3}
+.grid.list{grid-template-columns:minmax(0,1fr);gap:0}
+.list .card{display:flex;align-items:center;gap:14px;text-align:left;border-width:0 0 1px;border-radius:0;padding:10px 44px 10px 4px}
+.list .card:hover{transform:none;box-shadow:none;background:var(--soft)}
+.list .ico{width:44px;height:38px;margin:0}.list .ico>svg.sh{width:30px;height:38px}.list .ico img{width:44px;height:38px}
+.list .ext{font-size:8px;left:0;bottom:2px}.list .lk{width:20px;height:20px;right:-4px;bottom:-4px}
+.list .kb{top:50%;transform:translateY(-50%)}
+.empty{max-width:440px;margin:48px auto;text-align:center;color:var(--mute)}
+.empty svg.big{width:150px;height:120px}
+.empty h2{color:var(--ink);font-size:22px;margin:12px 0 6px}
+.empty .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px}
+.fab{position:fixed;right:18px;bottom:22px;height:58px;padding:0 24px 0 20px;border-radius:29px;background:var(--acc);color:var(--accInk);font-weight:750;font-size:16px;display:flex;gap:8px;align-items:center;box-shadow:0 10px 24px -8px rgba(20,40,140,.55);z-index:5}
+.drop{outline:3px dashed var(--acc);outline-offset:-10px}
+</style>
+<main id="main"><div class="grid" id="list"></div></main>
+<button class="fab" id="fab"></button>
+<input type="file" id="pick" multiple hidden>
+<input type="file" id="pickDir" multiple webkitdirectory hidden>
+<input type="file" id="pickBk" accept=".json,application/json" hidden>
+<input type="file" id="pickImg" accept="image/*" hidden>
+
+<style>
+.ed{position:fixed;inset:0;background:var(--soft);display:none;flex-direction:column;z-index:30}
+.ed.on{display:flex}
+.edTop{display:flex;align-items:center;gap:6px;padding:8px max(3vw,8px);background:var(--bg);border-bottom:1px solid var(--line)}
+.edTop input{flex:1;font-size:18px;font-weight:700;border:0;background:none;outline:none;padding:8px 4px}
+.st{font-size:13px;color:var(--mute);white-space:nowrap}
+.tb{display:flex;align-items:center;gap:2px;overflow-x:auto;padding:6px max(3vw,8px);background:var(--bg);border-bottom:1px solid var(--line);scrollbar-width:thin}
+.tb button{min-width:40px;height:40px;display:grid;place-items:center;font-size:16px;flex:none;padding:0 8px}
+.tb button.on{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
+.tb button:hover{background:var(--soft)}
+.tb .sep{width:1px;height:24px;background:var(--line);margin:0 4px;flex:none}
+.tb select{height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:14px;padding:0 6px;flex:none}
+.tb label.clr{position:relative;width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:10px;font-weight:800;cursor:pointer}
+.tb label.clr input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.tb label.clr i{position:absolute;left:9px;right:9px;bottom:6px;height:4px;border-radius:2px;font-style:normal}
+.fbar{display:none;flex-wrap:wrap;gap:6px;padding:8px max(3vw,8px);background:var(--bg);border-bottom:1px solid var(--line);align-items:center}
+.fbar.on{display:flex}
+.fbar input[type=text]{flex:1 1 140px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:16px}
+.fbar .btn{min-height:40px;font-size:14px;padding:0 12px}
+.pg{flex:1;overflow:auto;padding:20px max(3vw,10px)}
+#doc{max-width:780px;min-height:calc(100% - 10px);margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 30px -18px rgba(0,0,0,.35);padding:clamp(22px,6vw,64px);outline:none;font:17px/1.7 Literata,Georgia,serif;overflow-wrap:anywhere}
+#doc:empty::before{content:"Comece a escrever…";color:var(--mute)}
+#doc h1{font-size:30px;line-height:1.2}#doc h2{font-size:24px;line-height:1.25}#doc h3{font-size:19px}
+#doc blockquote{border-left:4px solid #f6c04a;margin:12px 0;padding:4px 16px;color:var(--mute)}
+#doc img{max-width:100%;height:auto;border-radius:6px}
+#doc table{border-collapse:collapse;width:100%;margin:10px 0}#doc td,#doc th{border:1px solid var(--line2);padding:6px 8px;min-width:40px}
+#doc ul.chk{list-style:none;padding-left:4px}#doc ul.chk li{position:relative;padding-left:32px}
+#doc ul.chk li::before{content:"";position:absolute;left:0;top:.3em;width:18px;height:18px;border:2px solid var(--line2);border-radius:5px}
+#doc ul.chk li.ok{color:var(--mute);text-decoration:line-through}#doc ul.chk li.ok::before{background:var(--acc);border-color:var(--acc)}
+#doc a{color:var(--acc)}
+.edFoot{display:flex;align-items:center;gap:8px;padding:8px max(3vw,8px);background:var(--bg);border-top:1px solid var(--line);flex-wrap:wrap}
+.edFoot .st{flex:1}
+.vw .pg{display:grid;place-items:center}
+.vbody{max-width:1000px;width:100%;text-align:center}
+.vbody img,.vbody video{max-width:100%;max-height:72dvh;border-radius:8px}
+.vbody iframe{width:100%;height:72dvh;border:1px solid var(--line);border-radius:8px;background:#fff}
+.vbody pre{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;max-height:72dvh;overflow:auto;font:14px/1.55 ui-monospace,Menlo,monospace}
+.vinfo{color:var(--mute);font-size:14px;margin-top:10px}
+@media(max-width:480px){.edFoot .st{flex:1 1 100%}.edFoot .btn{flex:1}}
+</style>
+<section class="ed" id="ed" aria-label="Editor de texto">
+  <div class="edTop"><button class="ibtn" id="edBack" aria-label="Fechar editor"></button><input id="edTitle" placeholder="Título da nota" aria-label="Título"><span class="st" id="edSt"></span></div>
+  <div class="tb" id="tb"></div>
+  <div class="fbar" id="fbar"><input type="text" id="fFind" placeholder="Localizar"><input type="text" id="fRep" placeholder="Substituir por"><label class="meta"><input type="checkbox" id="fCase"> Maiúsc./minúsc.</label><button class="btn" id="fNext">Próximo</button><button class="btn" id="fAll">Substituir tudo</button><span class="meta" id="fInfo"></span></div>
+  <div class="pg"><div id="doc" contenteditable="true" spellcheck="true"></div></div>
+  <div class="edFoot"><span class="st" id="edCount"></span>
+    <button class="btn" id="edCopy"></button>
+    <button class="btn" id="edExp"></button>
+    <a class="btn wa" id="edWa" href="https://wa.me/" target="_blank" rel="noopener"></a>
+  </div>
+</section>
+<section class="ed vw" id="vw" aria-label="Visualizar arquivo">
+  <div class="edTop"><button class="ibtn" id="vBack" aria-label="Fechar"></button><input id="vTitle" readonly aria-label="Nome do arquivo"><button class="ibtn" id="vMore" aria-label="Opções"></button></div>
+  <div class="pg"><div class="vbody" id="vBody"></div></div>
+  <div class="edFoot"><span class="st" id="vMeta"></span><button class="btn" id="vEdit" hidden></button><button class="btn" id="vDl"></button><button class="btn wa" id="vWa"></button></div>
+</section>
+
+<style>
+#ph .pg{display:block;padding:8px max(3vw,8px) 40px}#phBody{width:100%}
+.phDest{padding:8px max(3vw,10px);font-size:13px;color:var(--mute);background:var(--bg);border-bottom:1px solid var(--line)}
+.phDest b{color:var(--ink)}
+#phAll{min-height:40px;font-size:14px;padding:0 12px;white-space:nowrap}
+</style>
+<section class="ed vw" id="ph" aria-label="Pastas do celular">
+  <div class="edTop"><button class="ibtn" id="phBack" aria-label="Voltar"></button><input id="phTitle" readonly aria-label="Pasta do celular"><button class="btn pri" id="phAll" hidden>Importar pasta</button></div>
+  <div class="phDest" id="phDest"></div>
+  <div class="pg"><div id="phBody"></div></div>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(10,10,10,.5);display:flex;align-items:flex-end;justify-content:center;z-index:60;animation:fi .15s}
+.dlg{background:var(--card);width:min(520px,100%);border-radius:22px 22px 0 0;padding:22px 20px calc(16px + env(safe-area-inset-bottom));max-height:90dvh;overflow:auto;animation:su .2s}
+@media(min-width:640px){.ov{align-items:center}.dlg{border-radius:20px}}
+@keyframes fi{from{opacity:0}}@keyframes su{from{transform:translateY(30px)}}
+.dlg h3{margin:0 0 12px;font-size:20px;line-height:1.25}
+.dlg p{margin:6px 0 12px;color:var(--mute);font-size:15px}
+.dlg label.f{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+.dlg input[type=text],.dlg input[type=password],.dlg input[type=number],.dlg input[type=url]{width:100%;height:48px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px}
+.dlg .chk{display:flex;align-items:center;gap:10px;margin:14px 0;font-weight:600}.dlg .chk input{width:22px;height:22px}
+.err{color:var(--dan);font-weight:600;font-size:14px;margin:8px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:18px}
+.opt{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:0 12px;text-align:left;font-weight:600;border-radius:12px}
+.opt:hover{background:var(--soft)}.opt.dan{color:var(--dan)}.opt small{margin-left:auto;color:var(--mute);font-weight:500}
+.tree{max-height:50dvh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:6px}
+.tree label{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 8px;border-radius:8px;cursor:pointer}
+.tree label:hover{background:var(--soft)}.tree label.off{opacity:.5;cursor:not-allowed}
+.tree svg.f{width:26px;height:22px;flex:none}
+.meter{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:10px 0}.meter b{display:block;height:100%;background:var(--acc)}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;font-size:14px;z-index:80;max-width:min(92vw,480px);text-align:center;box-shadow:0 10px 30px -10px rgba(0,0,0,.5)}
+.help li{margin:6px 0;color:var(--ink);font-size:15px}
+</style>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P={undo:'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',redo:'m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3',ul:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',ol:'M10 6h10M10 12h10M10 18h10M4 4h1v4M3 14h3l-3 4h3',chk:'M4 5h6v6H4zM5.5 8l1.5 1.5L9 6.5M13 8h7M4 14h6v6H4zM13 17h7',al:'M4 6h16M4 10h10M4 14h16M4 18h10',ac:'M4 6h16M7 10h10M4 14h16M7 18h10',ar:'M4 6h16M10 10h10M4 14h16M10 18h10',aj:'M4 6h16M4 10h16M4 14h16M4 18h16',ind:'M4 6h16M11 10h9M11 14h9M4 18h16M4 9l3 3-3 3',out:'M4 6h16M11 10h9M11 14h9M4 18h16M7 9l-3 3 3 3',link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',hr:'M4 12h16M4 7h.01M20 17h.01',table:'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',image:'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',clear:'M6 18h8M10 6l-4 12M7 6h11M15 14l5 5M20 14l-5 5',search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',more:'M5 12h.01M12 12h.01M19 12h.01',back:'M15 18l-6-6 6-6',plus:'M12 5v14M5 12h14',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z',dl:'M12 4v11M7 10l5 5 5-5M5 20h14',wa:'M4 20l1.4-4.3A8 8 0 1 1 8.5 19zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a3.6 3.6 0 0 1-1.7-1.7l.8-1-1-2z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',copy:'M9 9h11v11H9zM5 15V4h11',x:'M6 6l12 12M18 6 6 18',folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',note:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',up:'M12 19V5M6 11l6-6 6 6',edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',move:'M5 12h14M13 6l6 6-6 6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',sort:'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4',box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',disk:'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',save:'M5 4h11l3 3v13H5zM8 4v5h7V4',restore:'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',find:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8 11h6'};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
+const fmtSize=b=>b<1024?b+' B':b<1048576?Math.round(b/1024)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';
+const fmtDate=t=>new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'});
+const pref=(k,d)=>{try{const v=localStorage.getItem('org.'+k);return v===null?d:JSON.parse(v)}catch{return d}};
+const setPref=(k,v)=>{try{localStorage.setItem('org.'+k,JSON.stringify(v))}catch{}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- armazenamento (IndexedDB, com memória como reserva) ---------- */
+let idb=null;const mem={items:new Map(),data:new Map()};
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('organizador-arquivos',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('items',{keyPath:'id'});d.createObjectStore('data')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function txDone(t){return new Promise((res,rej)=>{t.oncomplete=res;t.onerror=t.onabort=()=>rej(t.error)})}
+async function dbPut(st,v,k){if(!idb){mem[st].set(k??v.id,v);return}const t=idb.transaction(st,'readwrite');k===undefined?t.objectStore(st).put(v):t.objectStore(st).put(v,k);await txDone(t)}
+async function dbGet(st,k){if(!idb)return mem[st].get(k);return new Promise((res,rej)=>{const r=idb.transaction(st).objectStore(st).get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function dbDel(st,k){if(!idb){mem[st].delete(k);return}const t=idb.transaction(st,'readwrite');t.objectStore(st).delete(k);await txDone(t)}
+async function dbAll(st){if(!idb)return[...mem[st].values()];return new Promise((res,rej)=>{const r=idb.transaction(st).objectStore(st).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function dbClear(){if(!idb){mem.items.clear();mem.data.clear();return}const t=idb.transaction(['items','data'],'readwrite');t.objectStore('items').clear();t.objectStore('data').clear();await txDone(t)}
+
+/* ---------- estado ---------- */
+const items=new Map(),keys=new Map();
+let cur=null,query='',view=pref('view','grid'),sort=pref('sort','name'),smart=pref('smart',true),autolock=pref('autolock',true);
+const kids=pid=>[...items.values()].filter(i=>i.parentId===pid);
+const desc=id=>{const out=[],st=[id];while(st.length){const x=st.pop();for(const c of kids(x)){out.push(c.id);st.push(c.id)}}return out};
+const chain=id=>{const a=[];let p=items.get(id);while(p){a.unshift(p);p=items.get(p.parentId)}return a};
+const lockOf=it=>{let p=it.kind==='folder'?it:items.get(it.parentId);while(p){if(p.lock)return p;p=items.get(p.parentId)}return null};
+const accessible=id=>chain(id).every(f=>!f.lock||keys.has(f.id));
+const pathText=it=>['Início',...chain(it.parentId).map(f=>f.name)].join(' › ');
+async function saveMeta(it){items.set(it.id,it);await dbPut('items',it)}
+
+/* ---------- criptografia (AES-GCM 256 + PBKDF2) ---------- */
+const enc=new TextEncoder();
+const b64=u=>{let s='';const a=new Uint8Array(u);for(let i=0;i<a.length;i+=32768)s+=String.fromCharCode.apply(null,a.subarray(i,i+32768));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function derive(pass,salt){const k=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function makeLock(pass){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await derive(pass,salt);const check=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode('organizador-ok'));return{lock:{salt:b64(salt),iv:b64(iv),check:b64(check)},key}}
+async function tryUnlock(f,pass){const key=await derive(pass,unb64(f.lock.salt));try{await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(f.lock.iv)},key,unb64(f.lock.check));keys.set(f.id,key);return true}catch{return false}}
+async function readContent(it){const r=await dbGet('data',it.id);if(!r)return new Blob([],{type:it.mime||''});
+  if(r.iv){const L=lockOf(it),key=L&&keys.get(L.id);if(!key)throw new Error('Pasta bloqueada');const buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:r.iv},key,r.buf);return new Blob([buf],{type:r.type})}
+  return new Blob([r.buf],{type:r.type})}
+async function writeContent(it,blob){const buf=await blob.arrayBuffer(),L=lockOf(it);
+  if(L){const key=keys.get(L.id);if(!key)throw new Error('Pasta bloqueada');const iv=crypto.getRandomValues(new Uint8Array(12));await dbPut('data',{iv,buf:await crypto.subtle.encrypt({name:'AES-GCM',iv},key,buf),type:blob.type},it.id)}
+  else await dbPut('data',{buf,type:blob.type},it.id)}
+/* recriptografa o conteúdo afetado por uma mudança (senha nova, removida, ou mudança de lugar) */
+async function rekey(rootId,mutate,skipRoot){const sub=new Set([rootId,...desc(rootId)]);
+  const inner=f=>f&&sub.has(f.id)&&(f.id!==rootId||skipRoot);
+  const aff=[...sub].map(i=>items.get(i)).filter(i=>i.kind!=='folder'&&!inner(lockOf(i)));
+  const plain=[];for(const i of aff)plain.push(await readContent(i));
+  await mutate();
+  for(let k=0;k<aff.length;k++)await writeContent(aff[k],plain[k])}
+
+/* ---------- tipos de arquivo ---------- */
+const CATS=[['Imagens','#0e9f8e',/^(jpe?g|png|gif|webp|heic|heif|bmp|svg|tiff?)$/],['Vídeos','#6d3fd8',/^(mp4|mov|webm|mkv|avi|3gp|m4v)$/],['Áudios','#d63f75',/^(mp3|m4a|wav|ogg|opus|aac|flac|amr)$/],['PDFs','#d1352a',/^pdf$/],['Documentos','#2a5bd7',/^(docx?|odt|rtf|txt|md|pages|epub)$/],['Planilhas','#18864b',/^(xlsx?|ods|csv|numbers)$/],['Apresentações','#e0661a',/^(pptx?|odp|key)$/],['Compactados','#7a6450',/^(zip|rar|7z|tar|gz)$/],['Aplicativos','#3d3d3d',/^(apk|apks|xapk)$/]];
+const extOf=n=>{const m=/\.([^.]+)$/.exec(n||'');return m?m[1].toLowerCase():''};
+function catOf(name,mime=''){const e=extOf(name);for(const c of CATS)if(c[2].test(e))return c;
+  if(mime.startsWith('image/'))return CATS[0];if(mime.startsWith('video/'))return CATS[1];if(mime.startsWith('audio/'))return CATS[2];return['Outros','#7b7b7b']}
+const MIME={pdf:'application/pdf',txt:'text/plain',md:'text/markdown',csv:'text/csv',json:'application/json',html:'text/html',htm:'text/html',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml',mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',opus:'audio/ogg'};
+const isText=it=>/^text\//.test(it.mime)||/^(txt|md|csv|json|html?|xml|log|js|css)$/.test(extOf(it.name));
+function uniqueName(pid,name,except){const taken=new Set(kids(pid).filter(i=>i.id!==except).map(i=>i.name.toLowerCase()));if(!taken.has(name.toLowerCase()))return name;
+  const m=/^(.*?)(\.[^.]+)?$/.exec(name);for(let n=2;;n++){const c=`${m[1]} (${n})${m[2]||''}`;if(!taken.has(c.toLowerCase()))return c}}
+async function folderNamed(pid,name){const f=kids(pid).find(i=>i.kind==='folder'&&i.name.toLowerCase()===name.toLowerCase()&&accessible(i.id));if(f)return f;
+  const nf={id:uid(),kind:'folder',parentId:pid,name:uniqueName(pid,name),created:Date.now(),updated:Date.now()};await saveMeta(nf);return nf}
+
+/* ---------- interface: utilidades ---------- */
+let toastT;function toast(msg,ms=2600){let t=$('.toast');if(!t){t=document.createElement('div');t.className='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=msg;clearTimeout(toastT);if(ms)toastT=setTimeout(()=>t.remove(),ms)}
+function modal({title,body='',actions=[{id:'ok',label:'OK',primary:1}],validate,onMount,cancel='Cancelar'}){return new Promise(res=>{
+  const ov=document.createElement('div');ov.className='ov';
+  ov.innerHTML=`<form class="dlg" novalidate><h3>${esc(title)}</h3><div class="bd">${body}</div><p class="err" hidden></p><div class="acts">${cancel?`<button type="button" data-a="" class="btn ghost">${esc(cancel)}</button>`:''}${actions.map(a=>`<button type="${a.primary?'submit':'button'}" data-a="${a.id}" class="btn ${a.primary?'pri':''} ${a.danger?'dan':''}">${esc(a.label)}</button>`).join('')}</div></form>`;
+  document.body.append(ov);const form=ov.querySelector('form'),err=ov.querySelector('.err');
+  const kd=e=>{if(e.key==='Escape')done(null)};document.addEventListener('keydown',kd);
+  function done(v){ov.remove();document.removeEventListener('keydown',kd);res(v)}
+  async function act(id){if(!id)return done(null);const v=Object.fromEntries(new FormData(form));
+    if(validate){const bs=form.querySelectorAll('button');bs.forEach(b=>b.disabled=true);let er;try{er=await validate(v,id)}catch(x){er=x.message}bs.forEach(b=>b.disabled=false);if(er){err.textContent=er;err.hidden=false;return}}
+    done({action:id,values:v})}
+  form.addEventListener('submit',e=>{e.preventDefault();act(e.submitter?.dataset.a??actions.find(a=>a.primary)?.id)});
+  form.addEventListener('click',e=>{const b=e.target.closest('button[type=button][data-a]');if(b)act(b.dataset.a)});
+  ov.addEventListener('click',e=>{if(e.target===ov)done(null)});
+  onMount&&onMount(form,done);setTimeout(()=>form.querySelector('input:not([type=checkbox]):not([type=radio])')?.focus(),60)})}
+const menu=(title,opts)=>modal({title,actions:[],body:opts.map(o=>`<button type="button" class="opt ${o.danger?'dan':''}" data-a="${o.id}">${ic(o.icon||'more')}${esc(o.label)}${o.note?`<small>${esc(o.note)}</small>`:''}</button>`).join('')}).then(r=>r&&r.action);
+const confirmBox=(title,text,label='Confirmar',danger)=>modal({title,body:`<p>${esc(text)}</p>`,actions:[{id:'ok',label,primary:1,danger}]}).then(r=>!!r);
+let dlP=null;const getDL=()=>dlP||(dlP=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(()=>null):Promise.resolve(null));
+const ALLOWED=/^(gif|png|jpe?g|webp|mp4|webm|txt|json|md|docx|pptx|epub|csv|ttf|html|svg|pdf|xlsx|zip|ics|mp3|m4a|tiff?|otf|woff2|psd|ai|sketch|fig)$/;
+const NATIVE=!!window.Android;
+async function nativeSend(blob,name,action){const id=Android.begin(name,blob.type||MIME[extOf(name)]||'');const CH=393216;
+  for(let o=0;o<blob.size;o+=CH){Android.chunk(id,b64(new Uint8Array(await blob.slice(o,o+CH).arrayBuffer())));if(blob.size>CH*4)toast(`Preparando… ${Math.min(100,Math.round((o+CH)/blob.size*100))}%`,0)}
+  return Android.finish(id,action)}
+async function saveFile(name,blob){
+  if(NATIVE){try{const r=await nativeSend(blob,name,'save');if(r.startsWith('ok:')){toast('Salvo em '+r.slice(3),4000);return true}toast(r.replace(/^erro:/,''),4500)}catch(e){toast('Não foi possível salvar: '+e.message,4500)}return false}
+  const d=await getDL();if(!d){toast('Baixar não está disponível nesta tela. Abra o organizador no navegador.',4500);return false}
+  if(!ALLOWED.test(extOf(name))){const ok=await confirmBox('Baixar compactado?','Este tipo de arquivo só pode sair daqui dentro de um .zip. Ele será compactado sem perder nada.','Baixar .zip');if(!ok)return false;blob=await zipOne(name,blob);name=name+'.zip'}
+  try{await d.save({filename:name,data:blob});toast('Arquivo enviado para o celular');return true}
+  catch(e){const m={declined:'Download cancelado.',rate_limited:'Aguarde um instante e tente de novo.',too_large:'Arquivo grande demais para baixar aqui.',host_unavailable:'Este app não salva arquivos. Abra o organizador no navegador.'};toast(m[e&&e.code]||'Não foi possível baixar aqui.',4000);return false}}
+let zipLib=null;function loadZip(){return zipLib||(zipLib=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';s.onload=()=>res(window.JSZip);s.onerror=rej;document.head.append(s)}))}
+async function zipOne(name,blob){const Z=await loadZip(),z=new Z();z.file(name,blob);return z.generateAsync({type:'blob'})}
+
+/* ---------- renderização da lista ---------- */
+let thumbs=[],renderTok=0;
+function iconFor(i){
+  if(i.kind==='folder'){const u=keys.has(i.id);return `<svg viewBox="0 0 64 52"><use href="#i-folder"/></svg>${i.lock?`<span class="lk ${u?'open':''}">${ic(u?'unlock':'lock')}</span>`:''}`}
+  if(i.kind==='note')return `<svg class="sh" viewBox="0 0 48 60"><use href="#i-note"/></svg>`;
+  const c=catOf(i.name,i.mime),e=extOf(i.name)||'arq';
+  return `<svg class="sh" viewBox="0 0 48 60" data-th="${i.id}"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]}">${esc(e.toUpperCase())}</b>`}
+function metaFor(i){if(i.kind==='folder'){const n=kids(i.id).length;return i.lock&&!keys.has(i.id)?'Protegida':n===1?'1 item':n+' itens'}return(i.kind==='note'?'Nota · ':fmtSize(i.size||0)+' · ')+fmtDate(i.updated||i.created)}
+function sorted(list){const r=(a,b)=>a.name.localeCompare(b.name,'pt-BR',{numeric:true,sensitivity:'base'});
+  const f={name:r,recent:(a,b)=>(b.updated||0)-(a.updated||0),size:(a,b)=>(b.size||0)-(a.size||0)||r(a,b),type:(a,b)=>extOf(a.name).localeCompare(extOf(b.name))||r(a,b)}[sort]||r;
+  return list.sort((a,b)=>(a.kind==='folder'?0:1)-(b.kind==='folder'?0:1)||f(a,b))}
+function render(){
+  const f=items.get(cur);$('#title').textContent=f?f.name:'Meus arquivos';$('#back').hidden=!cur;
+  $('#crumbs').innerHTML=`<button data-go="">${ic('home','sm')}Início</button>`+chain(cur).map(x=>`<span>›</span><button data-go="${x.id}">${x.lock?ic('lock','sm'):''}${esc(x.name)}</button>`).join('');
+  $('#crumbs').scrollLeft=1e6;
+  const list=sorted(query?[...items.values()].filter(i=>(i.parentId==null||accessible(i.parentId))&&i.name.toLowerCase().includes(query)):kids(cur));
+  const nf=list.filter(i=>i.kind==='folder').length;
+  $('#cnt').textContent=query?`${list.length} resultado${list.length===1?'':'s'} para “${query}”`:`${nf} pasta${nf===1?'':'s'} · ${list.length-nf} arquivo${list.length-nf===1?'':'s'}`;
+  const L=$('#list');L.className='grid'+(view==='list'?' list':'');
+  thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs=[];
+  if(!list.length){L.className='';L.innerHTML=query?`<div class="empty"><h2>Nada encontrado</h2><p>Nenhum nome contém “${esc(query)}”. Pastas bloqueadas não entram na busca.</p></div>`:
+    `<div class="empty"><svg class="big" viewBox="0 0 64 52"><use href="#i-folder"/></svg><h2>Pasta vazia</h2><p>Crie pastas, escreva uma nota ou traga arquivos de Downloads, Documentos, WhatsApp e outras pastas do celular.</p><div class="row"><button class="btn" data-do="folder">${ic('folder')}Nova pasta</button><button class="btn" data-do="note">${ic('note')}Nova nota</button><button class="btn pri" data-do="import">${ic('up')}Importar do celular</button></div></div>`;return}
+  L.innerHTML=list.map(i=>`<div class="card" data-id="${i.id}" role="button" tabindex="0"><div class="ico">${iconFor(i)}</div><div class="tx"><div class="nm">${esc(i.name)}</div><div class="meta">${esc(metaFor(i))}</div>${query?`<div class="meta">${esc(pathText(i))}</div>`:''}</div><button class="kb" data-menu="${i.id}" aria-label="Opções de ${esc(i.name)}">${ic('more')}</button></div>`).join('');
+  const tok=++renderTok;
+  (async()=>{for(const i of list.filter(i=>i.kind==='file'&&/^image\/(jpeg|png|gif|webp|svg)/.test(i.mime)&&i.size<15e6).slice(0,60)){if(tok!==renderTok)return;
+    try{const b=await readContent(i),u=URL.createObjectURL(b);if(tok!==renderTok){URL.revokeObjectURL(u);return}thumbs.push(u);const s=L.querySelector(`[data-th="${i.id}"]`);if(s){const img=new Image();img.alt='';img.src=u;s.parentNode.querySelector('.ext')?.remove();s.replaceWith(img)}}catch{}}})()}
+
+/* ---------- navegação ---------- */
+async function unlockFolder(f){if(keys.has(f.id))return true;
+  const r=await modal({title:`Desbloquear “${f.name}”`,body:`<label class="f" for="pw">Senha da pasta</label><input type="password" id="pw" name="pw" autocomplete="current-password">`,actions:[{id:'ok',label:'Desbloquear',primary:1}],validate:async v=>await tryUnlock(f,v.pw||'')?null:'Senha incorreta. Tente de novo.'});
+  if(r)render();return!!r}
+async function enter(id){for(const f of chain(id))if(f.lock&&!keys.has(f.id)&&!await unlockFolder(f))return;cur=id||null;query='';$('#q').value='';$('#top').classList.remove('s');render();$('#main').scrollTop=0}
+function openItem(id){const it=items.get(id);if(!it)return;if(it.kind==='folder')enter(it.id);else if(it.kind==='note')openEditor(it);else openViewer(it)}
+
+/* ---------- ações ---------- */
+const pwFields=(a='Senha',b='Repita a senha')=>`<label class="f" for="p1">${a}</label><input type="password" id="p1" name="p1" autocomplete="new-password"><label class="f" for="p2">${b}</label><input type="password" id="p2" name="p2" autocomplete="new-password"><p>Se você esquecer a senha, o conteúdo desta pasta não pode ser recuperado — ele fica criptografado.</p>`;
+const pwCheck=v=>(v.p1||'').length<4?'Use pelo menos 4 caracteres.':v.p1!==v.p2?'As senhas não são iguais.':null;
+async function newFolder(withPw){
+  const r=await modal({title:'Nova pasta',body:`<label class="f" for="fn">Nome</label><input type="text" id="fn" name="name" placeholder="Ex.: Contratos 2026"><label class="chk"><input type="checkbox" name="pw" id="pwOn" ${withPw?'checked':''}> Proteger com senha</label><div id="pwBox" ${withPw?'':'hidden'}>${pwFields()}</div>`,
+    actions:[{id:'ok',label:'Criar pasta',primary:1}],onMount:fm=>{fm.querySelector('#pwOn').onchange=e=>fm.querySelector('#pwBox').hidden=!e.target.checked},
+    validate:v=>!(v.name||'').trim()?'Dê um nome para a pasta.':v.pw?pwCheck(v):null});
+  if(!r)return;const v=r.values,f={id:uid(),kind:'folder',parentId:cur,name:uniqueName(cur,v.name.trim()),created:Date.now(),updated:Date.now()};
+  if(v.pw){const{lock,key}=await makeLock(v.p1);f.lock=lock;keys.set(f.id,key)}
+  await saveMeta(f);render();toast(v.pw?'Pasta protegida criada':'Pasta criada')}
+async function rename(it){const r=await modal({title:'Renomear',body:`<label class="f" for="rn">Novo nome</label><input type="text" id="rn" name="name" value="${esc(it.name)}">`,actions:[{id:'ok',label:'Salvar',primary:1}],validate:v=>(v.name||'').trim()?null:'O nome não pode ficar vazio.'});
+  if(!r)return;it.name=uniqueName(it.parentId,r.values.name.trim(),it.id);it.updated=Date.now();await saveMeta(it);render()}
+async function setPassword(f){const r=await modal({title:`Proteger “${f.name}”`,body:pwFields(),actions:[{id:'ok',label:'Proteger',primary:1}],validate:pwCheck});if(!r)return;
+  toast('Criptografando…',0);const{lock,key}=await makeLock(r.values.p1);await rekey(f.id,async()=>{f.lock=lock;keys.set(f.id,key);await saveMeta(f)});toast('Pasta protegida com senha');render()}
+async function changePassword(f){if(!await unlockFolder(f))return;const r=await modal({title:'Alterar senha',body:pwFields('Nova senha','Repita a nova senha'),actions:[{id:'ok',label:'Alterar',primary:1}],validate:pwCheck});if(!r)return;
+  toast('Recriptografando…',0);const{lock,key}=await makeLock(r.values.p1);await rekey(f.id,async()=>{f.lock=lock;keys.set(f.id,key);await saveMeta(f)});toast('Senha alterada')}
+async function removePassword(f){if(!await unlockFolder(f))return;if(!await confirmBox('Remover senha?',`“${f.name}” e tudo dentro dela ficarão abertos para quem usar este aparelho.`,'Remover senha',1))return;
+  toast('Descriptografando…',0);await rekey(f.id,async()=>{delete f.lock;keys.delete(f.id);await saveMeta(f)});toast('Senha removida');render()}
+function lockNow(f){keys.delete(f.id);if(cur&&!accessible(cur))cur=f.parentId;render();toast('Pasta bloqueada')}
+function lockAll(){keys.clear();if(cur&&!accessible(cur)){let c=null;for(const x of chain(cur)){if(x.lock)break;c=x.id}cur=c}
+  if(edItem&&lockOf(edItem)){closeEditor(true)}if(vwItem&&lockOf(vwItem))closeViewer();render()}
+async function del(it){if(it.kind==='folder')for(const f of[it,...desc(it.id).map(i=>items.get(i))])if(f.kind==='folder'&&f.lock&&!keys.has(f.id)&&!await unlockFolder(f))return;
+  const n=it.kind==='folder'?desc(it.id).length:0;
+  if(!await confirmBox(`Excluir “${it.name}”?`,n?`A pasta e os ${n} itens dentro dela serão apagados deste aparelho. Isso não pode ser desfeito.`:'O item será apagado deste aparelho. Isso não pode ser desfeito.','Excluir',1))return;
+  for(const id of[it.id,...desc(it.id)]){await dbDel('items',id);await dbDel('data',id);items.delete(id)}render();toast('Excluído')}
+async function pickFolder(title,exclude){const ex=exclude?new Set([exclude,...desc(exclude)]):new Set();
+  const row=(f,d)=>{const off=f&&f.lock&&!keys.has(f.id);return `<label class="${off?'off':''}" style="padding-left:${8+d*18}px"><input type="radio" name="dest" value="${f?f.id:''}" ${off?'disabled':''}><svg class="f" viewBox="0 0 64 52"><use href="#i-folder"/></svg>${f?esc(f.name):'Início'}${f&&f.lock?ic(off?'lock':'unlock','sm'):''}</label>`+(off?'':sorted(kids(f?f.id:null).filter(k=>k.kind==='folder'&&!ex.has(k.id))).map(k=>row(k,d+1)).join(''))};
+  const r=await modal({title,body:`<p>Pastas bloqueadas precisam ser abertas antes.</p><div class="tree">${row(null,0)}</div>`,actions:[{id:'ok',label:'Mover aqui',primary:1}],validate:v=>v.dest===undefined?'Escolha uma pasta.':null});
+  return r?(r.values.dest||null):undefined}
+async function moveItem(it,dest){await rekey(it.id,async()=>{it.parentId=dest;it.name=uniqueName(dest,it.name,it.id);await saveMeta(it)},true)}
+async function move(it){const d=await pickFolder(`Mover “${it.name}” para…`,it.kind==='folder'?it.id:null);if(d===undefined||d===it.parentId)return;
+  try{toast('Movendo…',0);await moveItem(it,d);toast('Movido');render()}catch(e){toast('Não foi possível mover: '+e.message)}}
+async function organize(fid){if(fid&&!accessible(fid))return;const loose=kids(fid).filter(i=>i.kind==='file');if(!loose.length){toast('Não há arquivos soltos para organizar nesta pasta.');return}
+  toast('Organizando…',0);for(const it of loose){const d=await folderNamed(fid,catOf(it.name,it.mime)[0]);await moveItem(it,d.id)}toast(`${loose.length} arquivo${loose.length>1?'s':''} organizado${loose.length>1?'s':''} por tipo`);render()}
+async function itemMenu(id){const it=items.get(id);if(!it)return;const o=[{id:'open',label:'Abrir',icon:it.kind==='folder'?'folder':'note'}];
+  if(it.kind==='file')o.push({id:'dl',label:'Baixar no celular',icon:'dl'},{id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'});
+  if(it.kind==='note')o.push({id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'});
+  if(it.kind==='folder'){if(it.lock){if(keys.has(it.id))o.push({id:'lockNow',label:'Bloquear agora',icon:'lock'});o.push({id:'chg',label:'Alterar senha',icon:'lock'},{id:'rmpw',label:'Remover senha',icon:'unlock'})}else o.push({id:'setpw',label:'Proteger com senha',icon:'lock'});o.push({id:'org',label:'Organizar arquivos por tipo',icon:'sort'})}
+  o.push({id:'ren',label:'Renomear',icon:'edit'},{id:'mv',label:'Mover para…',icon:'move'},{id:'del',label:'Excluir',icon:'trash',danger:1});
+  const a=await menu(it.name,o);if(!a)return;
+  if(it.kind==='folder'&&it.lock&&!keys.has(it.id)&&['ren','mv','org'].includes(a)&&!await unlockFolder(it))return;
+  ({open:()=>openItem(id),dl:()=>downloadItem(it),wa:()=>it.kind==='note'?waNote(it):waFile(it),lockNow:()=>lockNow(it),chg:()=>changePassword(it),rmpw:()=>removePassword(it),setpw:()=>setPassword(it),org:()=>organize(it.id),ren:()=>rename(it),mv:()=>move(it),del:()=>del(it)})[a]()}
+async function downloadItem(it){try{await saveFile(it.name,await readContent(it))}catch(e){toast(e.message)}}
+async function waFile(it){
+  if(NATIVE){try{const r=await nativeSend(await readContent(it),it.name,'whatsapp');toast(r.startsWith('ok:')?'Abrindo o WhatsApp…':r.replace(/^erro:/,''))}catch(e){toast(e.message)}return}
+  const ok=await downloadItem(it);
+  await modal({title:'Enviar pelo WhatsApp',cancel:'Fechar',actions:[],body:`<p>Para anexar um arquivo, o WhatsApp precisa pegá-lo do celular:</p><ol class="help"><li><b>iPhone:</b> na tela de compartilhar que abriu, toque em WhatsApp e escolha a conversa.</li><li><b>Android:</b> o arquivo foi para <b>Downloads</b>. No WhatsApp, abra a conversa, toque no clipe › Documento (ou Galeria) › Downloads.</li></ol><a class="btn wa" href="https://wa.me/" target="_blank" rel="noopener">${ic('wa')}Abrir o WhatsApp</a>`});void ok}
+async function waNote(it){const b=await readContent(it),d=document.createElement('div');d.innerHTML=sanitize(await b.text());openWa(`*${it.name}*\n\n`+toWa(d))}
+function openWa(text){if(NATIVE){Android.shareText(text);return}try{navigator.clipboard.writeText(text)}catch{}
+  const a=document.createElement('a');a.target='_blank';a.rel='noopener';a.href='https://wa.me/'+(text.length<=6000?'?text='+encodeURIComponent(text):'');document.body.append(a);a.click();a.remove();
+  toast(text.length>6000?'Texto longo copiado — cole na conversa do WhatsApp.':'Abrindo o WhatsApp… (o texto também foi copiado)',4000)}
+
+/* ---------- importar do celular ---------- */
+async function importFiles(files,keepTree){files=[...files];if(!files.length)return;try{navigator.storage?.persist?.()}catch{}
+  let n=0;for(const src of files){toast(`Importando ${++n} de ${files.length}…`,0);let pid=cur;
+    let f;try{f=typeof src.load==='function'?await src.load():src}catch(e){toast(e.message,4000);continue}
+    const rel=src.rel||f.webkitRelativePath;
+    if(keepTree&&rel){const parts=rel.split('/');parts.pop();for(const p of parts)pid=(await folderNamed(pid,p)).id}
+    else if(smart)pid=(await folderNamed(cur,catOf(f.name,f.type)[0])).id;
+    const it={id:uid(),kind:'file',parentId:pid,name:uniqueName(pid,f.name),mime:f.type||MIME[extOf(f.name)]||'application/octet-stream',size:f.size,created:Date.now(),updated:f.lastModified||Date.now()};
+    items.set(it.id,it);
+    try{await writeContent(it,f);await saveMeta(it)}catch(e){items.delete(it.id);toast(/quota/i.test(e.name+e.message)?'Sem espaço no aparelho para guardar mais arquivos.':'Falha ao importar '+f.name,5000);render();return}}
+  toast(`${files.length} arquivo${files.length>1?'s':''} importado${files.length>1?'s':''}${smart&&!keepTree?' e organizado'+(files.length>1?'s':'')+' por tipo':''}`);render()}
+$('#pick').onchange=e=>{importFiles(e.target.files,false);e.target.value=''};
+$('#pickDir').onchange=e=>{importFiles(e.target.files,true);e.target.value=''};
+const M=$('#main');M.addEventListener('dragover',e=>{e.preventDefault();M.classList.add('drop')});M.addEventListener('dragleave',()=>M.classList.remove('drop'));
+M.addEventListener('drop',e=>{e.preventDefault();M.classList.remove('drop');importFiles(e.dataTransfer.files,false)});
+
+/* ---------- backup ---------- */
+async function backup(){toast('Preparando backup…',0);const all=await dbAll('items'),data={};
+  for(const it of all){const r=await dbGet('data',it.id);if(r)data[it.id]={type:r.type,iv:r.iv?b64(r.iv):undefined,b:b64(r.buf)}}
+  const d=new Date(),stamp=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  await saveFile(`organizador-backup-${stamp}.json`,new Blob([JSON.stringify({app:'organizador',v:1,items:all,data})],{type:'application/json'}))}
+$('#pickBk').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let j;try{j=JSON.parse(await f.text());if(j.app!=='organizador')throw 0}catch{toast('Este arquivo não é um backup do organizador.');return}
+  const r=await modal({title:'Restaurar backup',body:`<p>${j.items.length} itens encontrados. Pastas com senha continuam com a mesma senha.</p>`,actions:[{id:'merge',label:'Juntar com o atual',primary:1},{id:'replace',label:'Substituir tudo',danger:1}]});if(!r)return;
+  if(r.action==='replace'){await dbClear();items.clear();keys.clear();cur=null}
+  for(const it of j.items){if(items.has(it.id))continue;const d=j.data[it.id];if(d)await dbPut('data',{type:d.type,iv:d.iv?unb64(d.iv):undefined,buf:unb64(d.b).buffer},it.id);await saveMeta(it)}
+  toast('Backup restaurado');render()};
+async function storageInfo(){let u=0,q=0;try{const e=await navigator.storage.estimate();u=e.usage||0;q=e.quota||0}catch{}let pers=false;try{pers=await navigator.storage.persisted()}catch{}
+  const nF=[...items.values()].filter(i=>i.kind==='file').length,nN=[...items.values()].filter(i=>i.kind==='note').length,nD=[...items.values()].filter(i=>i.kind==='folder').length;
+  await modal({title:'Armazenamento',cancel:'Fechar',actions:[],body:`<p>${nD} pastas · ${nF} arquivos · ${nN} notas</p>${q?`<div class="meter"><b style="width:${Math.max(1,Math.min(100,u/q*100)).toFixed(1)}%"></b></div><p>${fmtSize(u)} usados de ${fmtSize(q)} disponíveis para este app.</p>`:''}<p>${idb?(pers?'Os dados estão marcados como permanentes neste navegador.':'Os dados ficam neste navegador. Faça backups de vez em quando.'):'Atenção: este navegador não permitiu salvar dados. O que você criar some ao fechar.'}</p>`})}
+function help(){modal({title:'Como funciona',cancel:'Fechar',actions:[],body:`<ul class="help">${NATIVE?'<li><b>Pastas do celular:</b> em Novo › Abrir pastas do celular você navega por Downloads, Documentos, WhatsApp, Câmera e todo o armazenamento. Dá para importar um arquivo, uma pasta inteira, abrir com outro app ou enviar pelo WhatsApp.</li>':''}<li><b>Escolher arquivos:</b> toque em Novo › Escolher arquivos. Abre o seletor do próprio celular, onde você entra em Downloads, Documentos, WhatsApp, Drive e outras pastas e escolhe o que trazer. Uma cópia fica guardada aqui.</li><li><b>Organização automática:</b> ao importar, cada arquivo vai para uma pasta do seu tipo (Imagens, PDFs, Documentos…). Desligue no menu se preferir.</li><li><b>Pastas com senha:</b> o conteúdo de arquivos e notas é criptografado (AES-256) com a sua senha. Os nomes continuam visíveis só para quem abre a pasta. Sem a senha, não há como recuperar.</li><li><b>Bloqueio automático:</b> se você sair do app por mais de 2 minutos, as pastas protegidas se fecham.</li><li><b>Editor:</b> salva sozinho enquanto você escreve. Exporte em .txt, .html ou .md${NATIVE?' (vai para Download/Organizador)':''}, ou envie o texto pelo WhatsApp com negrito e itálico.</li>${NATIVE?'<li><b>WhatsApp:</b> arquivos e notas vão direto para o WhatsApp, já anexados.</li>':''}<li><b>Onde ficam os dados:</b> só neste aparelho e neste navegador. Use Fazer backup para guardar uma cópia.</li></ul>`})}
+const pickDirOrPhone=()=>NATIVE?openPhone():$('#pickDir').click();
+async function mainMenu(){const a=await menu('Menu',[...(NATIVE?[{id:'phone',label:'Pastas do celular',icon:'folder',note:'Downloads, WhatsApp…'}]:[]),{id:'imp',label:'Importar arquivos do celular',icon:'up'},{id:'impd',label:'Importar uma pasta inteira',icon:'folder'},{id:'org',label:'Organizar esta pasta por tipo',icon:'sort'},{id:'smart',label:'Organizar ao importar',icon:'box',note:smart?'Ligado':'Desligado'},{id:'auto',label:'Bloquear ao sair do app',icon:'lock',note:autolock?'Ligado':'Desligado'},{id:'lockall',label:'Bloquear todas as pastas',icon:'lock'},{id:'bk',label:'Fazer backup',icon:'save'},{id:'rs',label:'Restaurar backup',icon:'restore'},{id:'st',label:'Armazenamento',icon:'disk'},{id:'help',label:'Como funciona',icon:'info'}]);
+  ({phone:()=>openPhone(),imp:()=>$('#pick').click(),impd:pickDirOrPhone,org:()=>organize(cur),smart:()=>{smart=!smart;setPref('smart',smart);toast(smart?'Organização automática ligada':'Organização automática desligada')},auto:()=>{autolock=!autolock;setPref('autolock',autolock);toast(autolock?'Bloqueio ao sair ligado':'Bloqueio ao sair desligado')},lockall:()=>{lockAll();toast('Todas as pastas protegidas foram bloqueadas')},bk:backup,rs:()=>$('#pickBk').click(),st:storageInfo,help})[a]?.()}
+async function fabMenu(){const a=await menu('Criar ou importar',[{id:'f',label:'Nova pasta',icon:'folder'},{id:'fp',label:'Nova pasta com senha',icon:'lock'},{id:'n',label:'Nova nota no editor',icon:'note'},...(NATIVE?[{id:'p',label:'Abrir pastas do celular',icon:'folder',note:'Downloads, Documentos…'}]:[]),{id:'i',label:'Escolher arquivos do celular',icon:'up'},{id:'d',label:'Importar uma pasta inteira',icon:'folder'}]);
+  ({f:()=>newFolder(false),fp:()=>newFolder(true),n:()=>openEditor(null),p:()=>openPhone(),i:()=>$('#pick').click(),d:pickDirOrPhone})[a]?.()}
+
+/* ---------- pastas reais do celular (só no app Android) ---------- */
+let phStack=[],phEntries=[];
+const phB64=p=>b64(enc.encode(p)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function phoneFile(e){const r=await fetch('/phone/'+phB64(e.path));if(!r.ok)throw new Error('Não foi possível ler '+e.name);const b=await r.blob();return new File([b],e.name,{type:b.type||MIME[extOf(e.name)]||'',lastModified:e.modified||Date.now()})}
+function openPhone(){if(!NATIVE)return;phStack=[];$('#ph').classList.add('on');phShow()}
+function closePhone(){$('#ph').classList.remove('on');render()}
+function phBack(){if(phStack.length){phStack.pop();phShow()}else closePhone()}
+function phShow(){const B=$('#phBody'),path=phStack[phStack.length-1]||null,dest=items.get(cur);
+  $('#phDest').innerHTML=`Importa para: <b>${esc(dest?dest.name:'Meus arquivos')}</b>${smart?' · organiza por tipo':''}`;$('#phAll').hidden=!path;
+  if(!Android.hasAllFiles()){$('#phTitle').value='Pastas do celular';$('#phAll').hidden=true;
+    B.innerHTML=`<div class="empty"><svg class="big" viewBox="0 0 64 52"><use href="#i-folder"/></svg><h2>Permita o acesso aos arquivos</h2><p>Para abrir Downloads, Documentos, WhatsApp e as outras pastas, o Android pede a permissão “Acesso a todos os arquivos”. Na tela que abrir, ative a chave do Organizador e volte para cá.</p><div class="row"><button class="btn pri" id="phPerm">${ic('unlock')}Permitir acesso</button></div></div>`;
+    $('#phPerm').onclick=()=>Android.requestAllFiles();return}
+  let list;
+  if(!path){$('#phTitle').value='Pastas do celular';list=JSON.parse(Android.roots()).map(r=>({...r,dir:true}))}
+  else{const r=JSON.parse(Android.listDir(path));if(r.error){B.innerHTML=`<div class="empty"><h2>${esc(r.error)}</h2></div>`;return}$('#phTitle').value=r.name;list=r.entries}
+  phEntries=list;
+  if(!list.length){B.innerHTML='<div class="empty"><h2>Pasta vazia</h2></div>';return}
+  B.innerHTML=`<div class="grid list">${list.map((e,k)=>{const c=catOf(e.name,'');return `<div class="card" data-k="${k}" role="button" tabindex="0"><div class="ico">${e.dir?'<svg viewBox="0 0 64 52"><use href="#i-folder"/></svg>':`<svg class="sh" viewBox="0 0 48 60"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]}">${esc((extOf(e.name)||'arq').toUpperCase())}</b>`}</div><div class="tx"><div class="nm">${esc(e.name)}</div><div class="meta">${e.dir?(path?'Pasta':esc(e.path.replace(/^\/storage\/emulated\/0\/?/,'Interno/'))):fmtSize(e.size)+' · '+fmtDate(e.modified)}</div></div>${e.dir?'':`<button class="kb" data-pm="${k}" aria-label="Opções">${ic('more')}</button>`}</div>`}).join('')}</div>`}
+async function phFileMenu(e){const dest=items.get(cur);
+  const a=await menu(e.name,[{id:'imp',label:`Importar para “${dest?dest.name:'Meus arquivos'}”`,icon:'up'},{id:'open',label:'Abrir com app do celular',icon:'note'},{id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'},{id:'sh',label:'Compartilhar…',icon:'move'}]);
+  if(a==='imp')await importFiles([{load:()=>phoneFile(e)}],false);if(a==='open')Android.openPath(e.path);if(a==='wa')Android.sharePath(e.path,true);if(a==='sh')Android.sharePath(e.path,false);if(a==='imp')phShow()}
+$('#phBody').addEventListener('click',e=>{const m=e.target.closest('[data-pm]');if(m){phFileMenu(phEntries[+m.dataset.pm]);return}
+  const c=e.target.closest('.card');if(!c)return;const en=phEntries[+c.dataset.k];if(en.dir){phStack.push(en.path);phShow();$('#ph .pg').scrollTop=0}else phFileMenu(en)});
+$('#phBack').onclick=phBack;
+$('#phAll').onclick=async()=>{const path=phStack[phStack.length-1];if(!path)return;const r=JSON.parse(Android.listTree(path));if(r.error){toast(r.error);return}
+  if(!r.files.length){toast('Não há arquivos nesta pasta.');return}const tot=r.files.reduce((s,f)=>s+f.size,0);
+  if(!await confirmBox('Importar a pasta inteira?',`${r.files.length} arquivo${r.files.length>1?'s':''} (${fmtSize(tot)}) serão copiados para o organizador, mantendo as subpastas.${r.files.length>=3000?' Limite de 3000 arquivos por vez.':''}`,'Importar'))return;
+  await importFiles(r.files.map(f=>({rel:f.rel,load:()=>phoneFile(f)})),true);phShow()};
+window.__onPermission=()=>{if($('#ph').classList.contains('on'))phShow()};
+window.__back=()=>{if(document.querySelector('.ov')){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return true}
+  if($('#ph').classList.contains('on')){phBack();return true}if(vwItem){closeViewer();return true}if(edOpen){closeEditor();return true}
+  if($('#top').classList.contains('s')){$('#sBtn').click();return true}if(cur){enter(items.get(cur)?.parentId??null);return true}return false};
+
+/* ---------- editor de texto ---------- */
+const doc=$('#doc');let edItem=null,edParent=null,edTimer=null,savedRange=null,edOpen=false;
+function sanitize(html){const d=new DOMParser().parseFromString(String(html),'text/html');d.querySelectorAll('script,style,iframe,object,embed,link,meta,form,input,button').forEach(n=>n.remove());
+  d.body.querySelectorAll('*').forEach(n=>{for(const a of[...n.attributes]){if(/^on/i.test(a.name)||(/^(href|src)$/i.test(a.name)&&/^\s*javascript:/i.test(a.value)))n.removeAttribute(a.name)}});return d.body.innerHTML}
+const TB=[['undo',ic('undo'),'Desfazer'],['redo',ic('redo'),'Refazer'],0,['bold','<b>N</b>','Negrito'],['italic','<i style="font-family:Literata,serif">I</i>','Itálico'],['underline','<u>S</u>','Sublinhado'],['strikeThrough','<s>T</s>','Tachado'],0,
+  ['sel:block'],['sel:font'],['sel:size'],['clr:foreColor','A','Cor do texto','#d1352a'],['clr:hiliteColor','<span style="background:#ffe766;color:#222;padding:0 3px">M</span>','Marca-texto','#ffe766'],0,
+  ['insertUnorderedList',ic('ul'),'Lista'],['insertOrderedList',ic('ol'),'Lista numerada'],['check',ic('chk'),'Lista de tarefas'],0,['justifyLeft',ic('al'),'Alinhar à esquerda'],['justifyCenter',ic('ac'),'Centralizar'],['justifyRight',ic('ar'),'Alinhar à direita'],['justifyFull',ic('aj'),'Justificar'],['outdent',ic('out'),'Diminuir recuo'],['indent',ic('ind'),'Aumentar recuo'],0,
+  ['link',ic('link'),'Inserir link'],['img',ic('image'),'Inserir imagem'],['table',ic('table'),'Inserir tabela'],['insertHorizontalRule',ic('hr'),'Linha divisória'],['removeFormat',ic('clear'),'Limpar formatação'],['find',ic('find'),'Localizar e substituir']];
+$('#tb').innerHTML=TB.map(t=>{if(!t)return'<span class="sep"></span>';
+  if(t[0]==='sel:block')return`<select data-sel="block" aria-label="Estilo do parágrafo"><option value="p">Texto normal</option><option value="h1">Título 1</option><option value="h2">Título 2</option><option value="h3">Título 3</option><option value="blockquote">Citação</option><option value="pre">Código</option></select>`;
+  if(t[0]==='sel:font')return`<select data-sel="font" aria-label="Fonte"><option value="Literata">Literata</option><option value="Figtree">Figtree</option><option value="Georgia">Georgia</option><option value="Arial">Arial</option><option value="Courier New">Courier</option></select>`;
+  if(t[0]==='sel:size')return`<select data-sel="size" aria-label="Tamanho"><option value="2">Pequeno</option><option value="3" selected>Normal</option><option value="4">Médio</option><option value="5">Grande</option><option value="6">Enorme</option></select>`;
+  if(t[0].startsWith('clr:'))return`<label class="clr" title="${t[2]}" aria-label="${t[2]}">${t[1]}<i style="background:${t[3]}"></i><input type="color" data-clr="${t[0].slice(4)}" value="${t[3]}"></label>`;
+  return`<button type="button" data-c="${t[0]}" title="${t[2]}" aria-label="${t[2]}">${t[1]}</button>`}).join('');
+function saveSel(){const s=getSelection();if(s.rangeCount&&doc.contains(s.anchorNode))savedRange=s.getRangeAt(0).cloneRange()}
+function restoreSel(){doc.focus();if(savedRange){const s=getSelection();s.removeAllRanges();s.addRange(savedRange)}}
+function exec(c,arg){restoreSel();try{document.execCommand('styleWithCSS',false,c==='hiliteColor'||c==='foreColor')}catch{}document.execCommand(c,false,arg??null);saveSel();changed();states()}
+function states(){for(const b of $('#tb').querySelectorAll('[data-c]')){let on=false;try{on=['bold','italic','underline','strikeThrough','insertUnorderedList','insertOrderedList','justifyLeft','justifyCenter','justifyRight','justifyFull'].includes(b.dataset.c)&&document.queryCommandState(b.dataset.c)}catch{}b.classList.toggle('on',on)}}
+$('#tb').addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault()});
+$('#tb').addEventListener('click',async e=>{const b=e.target.closest('button[data-c]');if(!b)return;const c=b.dataset.c;
+  if(c==='check')exec('insertHTML','<ul class="chk"><li>Tarefa</li></ul>');
+  else if(c==='find'){$('#fbar').classList.toggle('on');if($('#fbar').classList.contains('on'))$('#fFind').focus()}
+  else if(c==='link'){saveSel();const r=await modal({title:'Inserir link',body:`<label class="f" for="lu">Endereço</label><input type="url" id="lu" name="u" placeholder="https://…">`,actions:[{id:'ok',label:'Inserir',primary:1}],validate:v=>(v.u||'').trim()?null:'Digite o endereço.'});if(r){let u=r.values.u.trim();if(!/^https?:\/\//i.test(u)&&!/^mailto:/i.test(u))u='https://'+u;exec('createLink',u)}}
+  else if(c==='img'){saveSel();$('#pickImg').click()}
+  else if(c==='table'){saveSel();const r=await modal({title:'Inserir tabela',body:`<label class="f" for="tr">Linhas</label><input type="number" id="tr" name="r" value="3" min="1" max="30"><label class="f" for="tc">Colunas</label><input type="number" id="tc" name="c" value="3" min="1" max="10">`,actions:[{id:'ok',label:'Inserir',primary:1}]});
+    if(r){const R=Math.min(30,Math.max(1,+r.values.r||3)),C=Math.min(10,Math.max(1,+r.values.c||3));exec('insertHTML','<table>'+Array.from({length:R},()=>'<tr>'+'<td><br></td>'.repeat(C)+'</tr>').join('')+'</table><p><br></p>')}}
+  else if(c==='removeFormat'){exec('removeFormat');exec('formatBlock','p')}
+  else exec(c)});
+$('#tb').addEventListener('change',e=>{const s=e.target;if(s.dataset.sel==='block')exec('formatBlock',s.value);else if(s.dataset.sel==='font')exec('fontName',s.value);else if(s.dataset.sel==='size')exec('fontSize',s.value);
+  else if(s.dataset.clr){s.previousElementSibling.style.background=s.value;exec(s.dataset.clr,s.value)}});
+$('#pickImg').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const img=new Image(),u=URL.createObjectURL(f);img.src=u;await img.decode().catch(()=>{});
+  const k=Math.min(1,1400/Math.max(img.naturalWidth||1,img.naturalHeight||1)),cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(u);
+  exec('insertImage',cv.toDataURL('image/jpeg',.85))};
+doc.addEventListener('click',e=>{const li=e.target.closest('ul.chk>li');if(li&&e.offsetX<28){li.classList.toggle('ok');changed()}});
+doc.addEventListener('input',changed);$('#edTitle').addEventListener('input',changed);
+document.addEventListener('selectionchange',()=>{if(edOpen){saveSel();states()}});
+function counts(){const t=doc.innerText.trim();$('#edCount').textContent=`${t?t.split(/\s+/).length:0} palavras · ${t.length} caracteres`}
+function status(s){$('#edSt').textContent=s}
+function changed(){counts();status('Editando…');clearTimeout(edTimer);edTimer=setTimeout(saveNote,1000)}
+async function saveNote(){clearTimeout(edTimer);if(!edOpen)return;const title=$('#edTitle').value.trim(),html=doc.innerHTML;
+  if(!edItem){if(!title&&!doc.innerText.trim())return status('');edItem={id:uid(),kind:'note',parentId:edParent,name:uniqueName(edParent,title||'Sem título'),mime:'text/html',created:Date.now()};items.set(edItem.id,edItem)}
+  else edItem.name=title||'Sem título';
+  edItem.updated=Date.now();edItem.size=html.length;
+  try{await writeContent(edItem,new Blob([html],{type:'text/html'}));await saveMeta(edItem);status('Salvo')}catch(e){status('Não salvou: '+e.message)}}
+async function openEditor(it,preset){edItem=it||null;edParent=it?it.parentId:cur;edOpen=true;$('#edTitle').value=it?it.name:(preset?.title||'');doc.innerHTML=preset?.html||'';savedRange=null;$('#fbar').classList.remove('on');
+  $('#ed').classList.add('on');status(it?'Carregando…':'');counts();
+  if(it){try{doc.innerHTML=sanitize(await (await readContent(it)).text());status('Salvo')}catch(e){status(e.message)}counts()}else{if(preset)changed();doc.focus()}}
+async function closeEditor(skip){if(!skip)await saveNote();edOpen=false;edItem=null;$('#ed').classList.remove('on');render()}
+$('#edBack').onclick=()=>closeEditor();
+document.addEventListener('keydown',e=>{if(edOpen&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveNote()}});
+function toWa(n){let o='';for(const c of n.childNodes){if(c.nodeType===3){o+=c.nodeValue.replace(/\s+/g,' ');continue}if(c.nodeType!==1)continue;const t=c.tagName,inner=toWa(c);
+  if(/^(B|STRONG|H1|H2|H3)$/.test(t)&&inner.trim())o+=(/^H/.test(t)?'\n':'')+'*'+inner.trim()+'*'+(/^H/.test(t)?'\n':'');
+  else if(/^(I|EM)$/.test(t)&&inner.trim())o+='_'+inner.trim()+'_';else if(/^(S|STRIKE|DEL)$/.test(t)&&inner.trim())o+='~'+inner.trim()+'~';
+  else if(t==='BR')o+='\n';else if(t==='LI'){const ol=c.parentNode.tagName==='OL';o+=(c.closest('ul.chk')?(c.classList.contains('ok')?'☑ ':'☐ '):ol?([...c.parentNode.children].indexOf(c)+1)+'. ':'• ')+inner.trim()+'\n'}
+  else if(t==='PRE')o+='\n```'+c.innerText+'```\n';else if(t==='BLOCKQUOTE')o+='\n> '+inner.trim()+'\n';else if(t==='IMG')o+='[imagem]';
+  else if(t==='TR')o+=[...c.children].map(td=>toWa(td).trim()).join(' | ')+'\n';
+  else if(/^(P|DIV|UL|OL|TABLE|TBODY|HR)$/.test(t))o+=(t==='HR'?'\n———':'')+inner+'\n';else o+=inner}
+  return o.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim()}
+function toMd(n){let o='';for(const c of n.childNodes){if(c.nodeType===3){o+=c.nodeValue;continue}if(c.nodeType!==1)continue;const t=c.tagName,i=toMd(c);
+  o+=({B:`**${i}**`,STRONG:`**${i}**`,I:`*${i}*`,EM:`*${i}*`,S:`~~${i}~~`,DEL:`~~${i}~~`,H1:`\n# ${i}\n\n`,H2:`\n## ${i}\n\n`,H3:`\n### ${i}\n\n`,P:`${i}\n\n`,DIV:`${i}\n`,BR:'\n',BLOCKQUOTE:`> ${i.trim()}\n\n`,PRE:'```\n'+c.innerText+'\n```\n\n',HR:'\n---\n\n',A:`[${i}](${c.getAttribute('href')||''})`,UL:i+'\n',OL:i+'\n',IMG:'![imagem]()',
+    LI:(c.parentNode.tagName==='OL'?([...c.parentNode.children].indexOf(c)+1)+'. ':c.closest('ul.chk')?(c.classList.contains('ok')?'- [x] ':'- [ ] '):'- ')+i.trim()+'\n'})[t]??i}
+  return o.replace(/\n{3,}/g,'\n\n').trim()+'\n'}
+const edName=()=>($('#edTitle').value.trim()||'Sem título').replace(/[\\/:*?"<>|#&']/g,' ').trim();
+$('#edWa').onclick=e=>{e.preventDefault();saveNote();openWa(($('#edTitle').value.trim()?`*${$('#edTitle').value.trim()}*\n\n`:'')+toWa(doc))};
+$('#edCopy').onclick=async()=>{try{await navigator.clipboard.writeText(doc.innerText);toast('Texto copiado')}catch{toast('Não foi possível copiar aqui')}};
+$('#edExp').onclick=async()=>{await saveNote();const a=await menu('Exportar nota',[{id:'txt',label:'Texto simples (.txt)',icon:'note'},{id:'html',label:'Página formatada (.html) — abre no Word',icon:'note'},{id:'md',label:'Markdown (.md)',icon:'note'},{id:'copyWa',label:'Copiar formatado para WhatsApp',icon:'copy'}]);if(!a)return;
+  const n=edName();
+  if(a==='txt')saveFile(n+'.txt',new Blob([doc.innerText],{type:'text/plain'}));
+  if(a==='md')saveFile(n+'.md',new Blob([toMd(doc)],{type:'text/markdown'}));
+  if(a==='html')saveFile(n+'.html',new Blob([`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(n)}</title><style>body{font:17px/1.7 Georgia,serif;max-width:760px;margin:40px auto;padding:0 18px}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #999;padding:6px}blockquote{border-left:4px solid #f6c04a;margin-left:0;padding-left:16px}</style></head><body><h1>${esc($('#edTitle').value.trim())}</h1>${doc.innerHTML}</body></html>`],{type:'text/html'}));
+  if(a==='copyWa'){try{await navigator.clipboard.writeText(toWa(doc));toast('Copiado com *negrito* e _itálico_ do WhatsApp')}catch{toast('Não foi possível copiar aqui')}}};
+/* localizar e substituir */
+let fIdx=-1;const reFor=()=>{const f=$('#fFind').value;return f?new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),$('#fCase').checked?'g':'gi'):null};
+function matches(){const re=reFor(),out=[];if(!re)return out;const w=document.createTreeWalker(doc,NodeFilter.SHOW_TEXT);while(w.nextNode()){const t=w.currentNode;let m;re.lastIndex=0;while((m=re.exec(t.nodeValue))){out.push([t,m.index,m[0].length]);if(!m[0].length)break}}return out}
+$('#fNext').onclick=()=>{const m=matches();if(!m.length){$('#fInfo').textContent='Nada encontrado';return}fIdx=(fIdx+1)%m.length;const[t,i,l]=m[fIdx],r=document.createRange();r.setStart(t,i);r.setEnd(t,i+l);const s=getSelection();s.removeAllRanges();s.addRange(r);t.parentNode.scrollIntoView({block:'center'});$('#fInfo').textContent=`${fIdx+1} de ${m.length}`};
+$('#fAll').onclick=()=>{const re=reFor();if(!re)return;let n=0;const w=document.createTreeWalker(doc,NodeFilter.SHOW_TEXT),ns=[];while(w.nextNode())ns.push(w.currentNode);
+  for(const t of ns){const c=(t.nodeValue.match(re)||[]).length;if(c){n+=c;t.nodeValue=t.nodeValue.replace(re,()=>$('#fRep').value)}}$('#fInfo').textContent=n?`${n} substituição${n>1?'ões':''}`:'Nada encontrado';if(n)changed()};
+$('#fFind').addEventListener('input',()=>{fIdx=-1;$('#fInfo').textContent=''});
+
+/* ---------- visualizador ---------- */
+let vwItem=null,vwUrl=null;
+async function openViewer(it){vwItem=it;$('#vTitle').value=it.name;$('#vMeta').textContent=`${fmtSize(it.size||0)} · ${fmtDate(it.updated||it.created)}`;$('#vBody').innerHTML='<p class="vinfo">Abrindo…</p>';$('#vw').classList.add('on');$('#vEdit').hidden=!isText(it);
+  let b;try{b=await readContent(it)}catch(e){$('#vBody').innerHTML=`<p class="vinfo">${esc(e.message)}</p>`;return}
+  if(vwUrl)URL.revokeObjectURL(vwUrl);vwUrl=URL.createObjectURL(b.type?b:new Blob([b],{type:it.mime}));const m=it.mime||'',V=$('#vBody');
+  if(/^image\//.test(m))V.innerHTML=`<img src="${vwUrl}" alt="${esc(it.name)}">`;
+  else if(/^video\//.test(m))V.innerHTML=`<video src="${vwUrl}" controls playsinline></video>`;
+  else if(/^audio\//.test(m))V.innerHTML=`<svg class="sh" viewBox="0 0 48 60" style="width:96px;height:120px"><use href="#i-file"/></svg><br><audio src="${vwUrl}" controls style="width:100%;max-width:520px;margin-top:16px"></audio>`;
+  else if(m==='application/pdf')V.innerHTML=`<iframe src="${vwUrl}" title="${esc(it.name)}"></iframe><p class="vinfo">Se o PDF não aparecer, toque em Baixar para abrir no leitor do celular.</p>`;
+  else if(isText(it)){const t=await b.text();V.innerHTML=`<pre></pre>`;V.firstChild.textContent=t.slice(0,300000)}
+  else{const c=catOf(it.name,m);V.innerHTML=`<div class="ico" style="width:120px;height:150px"><svg class="sh" viewBox="0 0 48 60" style="width:120px;height:150px"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]};font-size:14px;bottom:18px;left:10px">${esc((extOf(it.name)||'arq').toUpperCase())}</b></div><p class="vinfo">Visualização não disponível para este tipo. Baixe para abrir com o app certo do celular.</p>`}}
+function closeViewer(){$('#vw').classList.remove('on');$('#vBody').innerHTML='';if(vwUrl)URL.revokeObjectURL(vwUrl);vwUrl=null;vwItem=null;render()}
+$('#vBack').onclick=closeViewer;$('#vDl').onclick=()=>vwItem&&downloadItem(vwItem);$('#vWa').onclick=()=>vwItem&&waFile(vwItem);
+$('#vMore').onclick=async()=>{const it=vwItem;if(!it)return;await itemMenu(it.id);if(!items.has(it.id))closeViewer();else $('#vTitle').value=it.name};
+$('#vEdit').onclick=async()=>{const it=vwItem,t=await (await readContent(it)).text(),html=/html?$/.test(extOf(it.name))?sanitize(t):t.split(/\n/).map(l=>`<p>${esc(l)||'<br>'}</p>`).join('');closeViewer();cur=it.parentId;openEditor(null,{title:it.name.replace(/\.[^.]+$/,''),html})};
+
+/* ---------- ligações da interface ---------- */
+$('#back').innerHTML=ic('back');$('#sBtn').innerHTML=ic('search');$('#sIco').innerHTML=ic('search','sm');$('#mBtn').innerHTML=ic('more');$('#fab').innerHTML=ic('plus')+'Novo';
+$('#edBack').innerHTML=ic('back');$('#phBack').innerHTML=ic('back');$('#vBack').innerHTML=ic('back');$('#vMore').innerHTML=ic('more');
+$('#edCopy').innerHTML=ic('copy')+'Copiar';$('#edExp').innerHTML=ic('dl')+'Exportar';$('#edWa').innerHTML=ic('wa')+'WhatsApp';$('#vDl').innerHTML=ic('dl')+'Baixar';$('#vWa').innerHTML=ic('wa')+'WhatsApp';$('#vEdit').innerHTML=ic('edit')+'Abrir no editor';
+const setV=()=>{$('#vBtn').innerHTML=ic(view==='grid'?'list':'grid');$('#vBtn').setAttribute('aria-label',view==='grid'?'Ver em lista':'Ver em grade')};setV();
+$('#sort').value=sort;$('#sort').onchange=e=>{sort=e.target.value;setPref('sort',sort);render()};
+$('#vBtn').onclick=()=>{view=view==='grid'?'list':'grid';setPref('view',view);setV();render()};
+$('#back').onclick=()=>enter(items.get(cur)?.parentId??null);
+$('#sBtn').onclick=()=>{const t=$('#top');t.classList.toggle('s');if(t.classList.contains('s'))$('#q').focus();else{query='';$('#q').value='';render()}};
+$('#q').oninput=e=>{query=e.target.value.trim().toLowerCase();render()};
+$('#mBtn').onclick=mainMenu;$('#fab').onclick=fabMenu;
+$('#crumbs').onclick=e=>{const b=e.target.closest('[data-go]');if(b)enter(b.dataset.go||null)};
+$('#list').addEventListener('click',e=>{const m=e.target.closest('[data-menu]');if(m){e.stopPropagation();itemMenu(m.dataset.menu);return}
+  const d=e.target.closest('[data-do]');if(d){({folder:()=>newFolder(false),note:()=>openEditor(null),import:()=>NATIVE?openPhone():$('#pick').click()})[d.dataset.do]();return}
+  const c=e.target.closest('.card');if(c)openItem(c.dataset.id)});
+$('#list').addEventListener('keydown',e=>{const c=e.target.closest('.card');if(c&&e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openItem(c.dataset.id)}});
+let pressT;$('#list').addEventListener('pointerdown',e=>{const c=e.target.closest('.card');if(!c||e.target.closest('[data-menu]'))return;pressT=setTimeout(()=>{pressT='done';itemMenu(c.dataset.id)},550)});
+['pointerup','pointerleave','pointercancel','scroll'].forEach(ev=>$('#list').addEventListener(ev,()=>{if(pressT!=='done')clearTimeout(pressT)},true));
+$('#list').addEventListener('click',e=>{if(pressT==='done'){pressT=null;e.stopImmediatePropagation()}},true);
+$('#list').addEventListener('contextmenu',e=>{const c=e.target.closest('.card');if(c)e.preventDefault()});
+let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(edOpen)saveNote()}else if(autolock&&hiddenAt&&Date.now()-hiddenAt>120000&&keys.size){lockAll();toast('Pastas protegidas bloqueadas por segurança')}});
+
+/* ---------- início ---------- */
+async function seed(){const now=Date.now(),mk=(name,parentId,extra={})=>{const it={id:uid(),kind:'folder',parentId,name,created:now,updated:now,...extra};items.set(it.id,it);return it};
+  const trab=mk('Trabalho',null),pess=mk('Pessoal',null);mk('Relatórios',trab.id);mk('Contratos',trab.id);mk('Receitas',pess.id);
+  const{lock,key}=await makeLock('1234'),cofre=mk('Cofre',null,{lock});keys.set(cofre.id,key);
+  const note=async(name,parentId,html)=>{const it={id:uid(),kind:'note',parentId,name,mime:'text/html',created:now,updated:now,size:html.length};items.set(it.id,it);await writeContent(it,new Blob([html],{type:'text/html'}))};
+  await note('Bem-vindo',null,`<h2>Seu organizador</h2><p><i>Conteúdo de exemplo — pode apagar quando quiser.</i></p><p>Toque em <b>Novo</b> para criar pastas, notas ou <b>importar arquivos</b> do celular (Downloads, Documentos, WhatsApp…).</p><ul class="chk"><li class="ok">Abrir o organizador</li><li>Criar a primeira pasta</li><li>Importar um arquivo</li><li>Enviar uma nota pelo WhatsApp</li></ul><p>A pasta <b>Cofre</b> é um exemplo de pasta com senha. A senha dela é <b>1234</b> — troque em “Alterar senha” ou apague a pasta.</p>`);
+  await note('Senhas do Wi-Fi',cofre.id,`<h3>Casa</h3><p>Rede: Casa_5G<br>Senha: (exemplo)</p>`);
+  for(const it of items.values())await dbPut('items',it);keys.delete(cofre.id);setPref('seeded',true)}
+(async()=>{try{idb=await openDB()}catch{idb=null;toast('Este navegador não permite salvar dados — tudo será perdido ao fechar.',6000)}
+  try{for(const it of await dbAll('items'))items.set(it.id,it)}catch{}
+  if(!items.size&&!pref('seeded',false))try{await seed()}catch{}
+  render();setTimeout(getDL,1500)})();
+}
+</script>
+</body>
+</html>
