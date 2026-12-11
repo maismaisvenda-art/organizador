@@ -37,6 +37,7 @@ button{cursor:pointer;background:none;border:0;border-radius:10px}
 <symbol id="i-folder" viewBox="0 0 64 52"><path d="M3 9a5 5 0 0 1 5-5h15c1.4 0 2.6.6 3.5 1.6L31 10h25a5 5 0 0 1 5 5v5H3z" style="fill:#c98410"/><rect x="2" y="15" width="60" height="35" rx="5" style="fill:url(#gf)"/><rect x="5" y="17" width="54" height="2.5" rx="1.25" style="fill:#fff;opacity:.5"/><rect x="2" y="44" width="60" height="6" rx="3" style="fill:#000;opacity:.06"/></symbol>
 <symbol id="i-file" viewBox="0 0 48 60"><path d="M7 2h23l15 15v36a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z" style="fill:var(--sheet);stroke:var(--line2);stroke-width:2"/><path d="M30 2v10a5 5 0 0 0 5 5h10" style="fill:none;stroke:var(--line2);stroke-width:2"/></symbol>
 <symbol id="i-note" viewBox="0 0 48 60"><path d="M7 2h23l15 15v36a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z" style="fill:var(--sheet);stroke:var(--acc);stroke-width:2"/><path d="M30 2v10a5 5 0 0 0 5 5h10" style="fill:none;stroke:var(--acc);stroke-width:2"/><path d="M10 26h28M10 33h28M10 40h20" style="stroke:var(--acc);stroke-width:2.5;stroke-linecap:round;opacity:.7"/></symbol>
+<symbol id="i-card" viewBox="0 0 48 60"><rect x="2" y="9" width="44" height="47" rx="6" style="fill:var(--sheet);stroke:#18864b;stroke-width:2"/><rect x="16" y="4" width="16" height="9" rx="3" style="fill:#18864b"/><circle cx="24" cy="27" r="7" style="fill:#18864b;opacity:.85"/><path d="M11 48c2-7 7-10 13-10s11 3 13 10z" style="fill:#18864b;opacity:.85"/></symbol>
 </defs></svg>
 
 <style>
@@ -159,7 +160,30 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 </section>
 
 <style>
-#ph .pg{display:block;padding:8px max(3vw,8px) 40px}#phBody{width:100%}
+#fm .pg{display:block}
+.fcard{max-width:600px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 20px 22px}
+.fcard label{display:block;font-weight:650;font-size:14px;margin:18px 0 6px}
+.fcard input,.fcard textarea{width:100%;border:1px solid var(--line2);border-radius:12px;background:var(--bg);padding:12px;font:16px/1.5 Figtree,system-ui,sans-serif;color:var(--ink)}
+.fcard input{height:50px}.fcard textarea{resize:vertical}
+.qa{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.qa .btn{min-height:40px;font-size:14px;padding:0 12px}
+.qa a[aria-disabled=true]{opacity:.4;pointer-events:none}
+#fm .edFoot .btn{white-space:nowrap;padding:0 12px}
+</style>
+<section class="ed" id="fm" aria-label="Ficha">
+  <div class="edTop"><button class="ibtn" id="fmBack" aria-label="Fechar ficha"></button><input id="fmTitle" readonly aria-label="Ficha"><span class="st" id="fmSt"></span></div>
+  <div class="pg"><form class="fcard" id="fmForm" autocomplete="off">
+    <label for="fNome">Nome *</label><input id="fNome" name="nome" autocomplete="off" placeholder="Nome completo">
+    <label for="fEnd">Endereço</label><textarea id="fEnd" name="endereco" rows="2" placeholder="Rua, número, bairro, cidade"></textarea>
+    <div class="qa"><a class="btn" id="fMap" target="_blank" rel="noopener">Ver no mapa</a></div>
+    <label for="fTel">Telefone</label><input id="fTel" name="telefone" type="tel" inputmode="tel" placeholder="(11) 98765-4321">
+    <div class="qa"><a class="btn" id="fCall">Ligar</a><a class="btn wa" id="fWaChat" target="_blank" rel="noopener">Conversar no WhatsApp</a></div>
+    <label for="fObs">Observações</label><textarea id="fObs" name="obs" rows="6" placeholder="Anotações sobre esta pessoa"></textarea>
+  </form></div>
+  <div class="edFoot"><span class="st" id="fmInfo"></span><button class="btn" id="fmMore">Mais</button><button class="btn" id="fmNew">Salvar e nova</button><button class="btn pri" id="fmSave">Salvar</button></div>
+</section>
+
+<style>
+#ph .pg{display:block;padding:8px max(3vw,8px) 40px}#phBody{width:100%}#phBody .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#phBody .tx{flex:1}.list .ico{flex:none}
 .phDest{padding:8px max(3vw,10px);font-size:13px;color:var(--mute);background:var(--bg);border-bottom:1px solid var(--line)}
 .phDest b{color:var(--ink)}
 #phAll{min-height:40px;font-size:14px;padding:0 12px;white-space:nowrap}
@@ -197,7 +221,7 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const P={undo:'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',redo:'m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3',ul:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',ol:'M10 6h10M10 12h10M10 18h10M4 4h1v4M3 14h3l-3 4h3',chk:'M4 5h6v6H4zM5.5 8l1.5 1.5L9 6.5M13 8h7M4 14h6v6H4zM13 17h7',al:'M4 6h16M4 10h10M4 14h16M4 18h10',ac:'M4 6h16M7 10h10M4 14h16M7 18h10',ar:'M4 6h16M10 10h10M4 14h16M10 18h10',aj:'M4 6h16M4 10h16M4 14h16M4 18h16',ind:'M4 6h16M11 10h9M11 14h9M4 18h16M4 9l3 3-3 3',out:'M4 6h16M11 10h9M11 14h9M4 18h16M7 9l-3 3 3 3',link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',hr:'M4 12h16M4 7h.01M20 17h.01',table:'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',image:'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',clear:'M6 18h8M10 6l-4 12M7 6h11M15 14l5 5M20 14l-5 5',search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',more:'M5 12h.01M12 12h.01M19 12h.01',back:'M15 18l-6-6 6-6',plus:'M12 5v14M5 12h14',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z',dl:'M12 4v11M7 10l5 5 5-5M5 20h14',wa:'M4 20l1.4-4.3A8 8 0 1 1 8.5 19zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a3.6 3.6 0 0 1-1.7-1.7l.8-1-1-2z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',copy:'M9 9h11v11H9zM5 15V4h11',x:'M6 6l12 12M18 6 6 18',folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',note:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',up:'M12 19V5M6 11l6-6 6 6',edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',move:'M5 12h14M13 6l6 6-6 6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',sort:'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4',box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',disk:'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',save:'M5 4h11l3 3v13H5zM8 4v5h7V4',restore:'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',find:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8 11h6'};
+const P={undo:'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',redo:'m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3',ul:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',ol:'M10 6h10M10 12h10M10 18h10M4 4h1v4M3 14h3l-3 4h3',chk:'M4 5h6v6H4zM5.5 8l1.5 1.5L9 6.5M13 8h7M4 14h6v6H4zM13 17h7',al:'M4 6h16M4 10h10M4 14h16M4 18h10',ac:'M4 6h16M7 10h10M4 14h16M7 18h10',ar:'M4 6h16M10 10h10M4 14h16M10 18h10',aj:'M4 6h16M4 10h16M4 14h16M4 18h16',ind:'M4 6h16M11 10h9M11 14h9M4 18h16M4 9l3 3-3 3',out:'M4 6h16M11 10h9M11 14h9M4 18h16M7 9l-3 3 3 3',link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',hr:'M4 12h16M4 7h.01M20 17h.01',table:'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',image:'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',clear:'M6 18h8M10 6l-4 12M7 6h11M15 14l5 5M20 14l-5 5',check:'M5 12l5 5 9-10',user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4.5 4-7 8-7s7 2.5 8 7',search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',more:'M5 12h.01M12 12h.01M19 12h.01',back:'M15 18l-6-6 6-6',plus:'M12 5v14M5 12h14',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z',dl:'M12 4v11M7 10l5 5 5-5M5 20h14',wa:'M4 20l1.4-4.3A8 8 0 1 1 8.5 19zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a3.6 3.6 0 0 1-1.7-1.7l.8-1-1-2z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',copy:'M9 9h11v11H9zM5 15V4h11',x:'M6 6l12 12M18 6 6 18',folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',note:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',up:'M12 19V5M6 11l6-6 6 6',edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',move:'M5 12h14M13 6l6 6-6 6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',sort:'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4',box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',disk:'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',save:'M5 4h11l3 3v13H5zM8 4v5h7V4',restore:'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',find:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8 11h6'};
 const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
 const fmtSize=b=>b<1024?b+' B':b<1048576?Math.round(b/1024)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';
@@ -297,9 +321,10 @@ let thumbs=[],renderTok=0;
 function iconFor(i){
   if(i.kind==='folder'){const u=keys.has(i.id);return `<svg viewBox="0 0 64 52"><use href="#i-folder"/></svg>${i.lock?`<span class="lk ${u?'open':''}">${ic(u?'unlock':'lock')}</span>`:''}`}
   if(i.kind==='note')return `<svg class="sh" viewBox="0 0 48 60"><use href="#i-note"/></svg>`;
+  if(i.kind==='form')return `<svg class="sh" viewBox="0 0 48 60"><use href="#i-card"/></svg>`;
   const c=catOf(i.name,i.mime),e=extOf(i.name)||'arq';
   return `<svg class="sh" viewBox="0 0 48 60" data-th="${i.id}"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]}">${esc(e.toUpperCase())}</b>`}
-function metaFor(i){if(i.kind==='folder'){const n=kids(i.id).length;return i.lock&&!keys.has(i.id)?'Protegida':n===1?'1 item':n+' itens'}return(i.kind==='note'?'Nota · ':fmtSize(i.size||0)+' · ')+fmtDate(i.updated||i.created)}
+function metaFor(i){if(i.kind==='folder'){const n=kids(i.id).length;return i.lock&&!keys.has(i.id)?'Protegida':n===1?'1 item':n+' itens'}return(i.kind==='note'?'Nota · ':i.kind==='form'?'Ficha · ':fmtSize(i.size||0)+' · ')+fmtDate(i.updated||i.created)}
 function sorted(list){const r=(a,b)=>a.name.localeCompare(b.name,'pt-BR',{numeric:true,sensitivity:'base'});
   const f={name:r,recent:(a,b)=>(b.updated||0)-(a.updated||0),size:(a,b)=>(b.size||0)-(a.size||0)||r(a,b),type:(a,b)=>extOf(a.name).localeCompare(extOf(b.name))||r(a,b)}[sort]||r;
   return list.sort((a,b)=>(a.kind==='folder'?0:1)-(b.kind==='folder'?0:1)||f(a,b))}
@@ -313,7 +338,7 @@ function render(){
   const L=$('#list');L.className='grid'+(view==='list'?' list':'');
   thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs=[];
   if(!list.length){L.className='';L.innerHTML=query?`<div class="empty"><h2>Nada encontrado</h2><p>Nenhum nome contém “${esc(query)}”. Pastas bloqueadas não entram na busca.</p></div>`:
-    `<div class="empty"><svg class="big" viewBox="0 0 64 52"><use href="#i-folder"/></svg><h2>Pasta vazia</h2><p>Crie pastas, escreva uma nota ou traga arquivos de Downloads, Documentos, WhatsApp e outras pastas do celular.</p><div class="row"><button class="btn" data-do="folder">${ic('folder')}Nova pasta</button><button class="btn" data-do="note">${ic('note')}Nova nota</button><button class="btn pri" data-do="import">${ic('up')}Importar do celular</button></div></div>`;return}
+    `<div class="empty"><svg class="big" viewBox="0 0 64 52"><use href="#i-folder"/></svg><h2>Pasta vazia</h2><p>Crie pastas, escreva uma nota ou traga arquivos de Downloads, Documentos, WhatsApp e outras pastas do celular.</p><div class="row"><button class="btn" data-do="folder">${ic('folder')}Nova pasta</button><button class="btn" data-do="note">${ic('note')}Nova nota</button><button class="btn" data-do="form">${ic('user')}Nova ficha</button><button class="btn pri" data-do="import">${ic('up')}Importar do celular</button></div></div>`;return}
   L.innerHTML=list.map(i=>`<div class="card" data-id="${i.id}" role="button" tabindex="0"><div class="ico">${iconFor(i)}</div><div class="tx"><div class="nm">${esc(i.name)}</div><div class="meta">${esc(metaFor(i))}</div>${query?`<div class="meta">${esc(pathText(i))}</div>`:''}</div><button class="kb" data-menu="${i.id}" aria-label="Opções de ${esc(i.name)}">${ic('more')}</button></div>`).join('');
   const tok=++renderTok;
   (async()=>{for(const i of list.filter(i=>i.kind==='file'&&/^image\/(jpeg|png|gif|webp|svg)/.test(i.mime)&&i.size<15e6).slice(0,60)){if(tok!==renderTok)return;
@@ -324,7 +349,7 @@ async function unlockFolder(f){if(keys.has(f.id))return true;
   const r=await modal({title:`Desbloquear “${f.name}”`,body:`<label class="f" for="pw">Senha da pasta</label><input type="password" id="pw" name="pw" autocomplete="current-password">`,actions:[{id:'ok',label:'Desbloquear',primary:1}],validate:async v=>await tryUnlock(f,v.pw||'')?null:'Senha incorreta. Tente de novo.'});
   if(r)render();return!!r}
 async function enter(id){for(const f of chain(id))if(f.lock&&!keys.has(f.id)&&!await unlockFolder(f))return;cur=id||null;query='';$('#q').value='';$('#top').classList.remove('s');render();$('#main').scrollTop=0}
-function openItem(id){const it=items.get(id);if(!it)return;if(it.kind==='folder')enter(it.id);else if(it.kind==='note')openEditor(it);else openViewer(it)}
+function openItem(id){const it=items.get(id);if(!it)return;if(it.kind==='folder')enter(it.id);else if(it.kind==='note')openEditor(it);else if(it.kind==='form')openForm(it);else openViewer(it)}
 
 /* ---------- ações ---------- */
 const pwFields=(a='Senha',b='Repita a senha')=>`<label class="f" for="p1">${a}</label><input type="password" id="p1" name="p1" autocomplete="new-password"><label class="f" for="p2">${b}</label><input type="password" id="p2" name="p2" autocomplete="new-password"><p>Se você esquecer a senha, o conteúdo desta pasta não pode ser recuperado — ele fica criptografado.</p>`;
@@ -346,7 +371,7 @@ async function removePassword(f){if(!await unlockFolder(f))return;if(!await conf
   toast('Descriptografando…',0);await rekey(f.id,async()=>{delete f.lock;keys.delete(f.id);await saveMeta(f)});toast('Senha removida');render()}
 function lockNow(f){keys.delete(f.id);if(cur&&!accessible(cur))cur=f.parentId;render();toast('Pasta bloqueada')}
 function lockAll(){keys.clear();if(cur&&!accessible(cur)){let c=null;for(const x of chain(cur)){if(x.lock)break;c=x.id}cur=c}
-  if(edItem&&lockOf(edItem)){closeEditor(true)}if(vwItem&&lockOf(vwItem))closeViewer();render()}
+  if(edItem&&lockOf(edItem)){closeEditor(true)}if(vwItem&&lockOf(vwItem))closeViewer();if(fmItem&&lockOf(fmItem))closeForm(true);render()}
 async function del(it){if(it.kind==='folder')for(const f of[it,...desc(it.id).map(i=>items.get(i))])if(f.kind==='folder'&&f.lock&&!keys.has(f.id)&&!await unlockFolder(f))return;
   const n=it.kind==='folder'?desc(it.id).length:0;
   if(!await confirmBox(`Excluir “${it.name}”?`,n?`A pasta e os ${n} itens dentro dela serão apagados deste aparelho. Isso não pode ser desfeito.`:'O item será apagado deste aparelho. Isso não pode ser desfeito.','Excluir',1))return;
@@ -362,12 +387,12 @@ async function organize(fid){if(fid&&!accessible(fid))return;const loose=kids(fi
   toast('Organizando…',0);for(const it of loose){const d=await folderNamed(fid,catOf(it.name,it.mime)[0]);await moveItem(it,d.id)}toast(`${loose.length} arquivo${loose.length>1?'s':''} organizado${loose.length>1?'s':''} por tipo`);render()}
 async function itemMenu(id){const it=items.get(id);if(!it)return;const o=[{id:'open',label:'Abrir',icon:it.kind==='folder'?'folder':'note'}];
   if(it.kind==='file')o.push({id:'dl',label:'Baixar no celular',icon:'dl'},{id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'});
-  if(it.kind==='note')o.push({id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'});
+  if(it.kind==='note'||it.kind==='form')o.push({id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'},{id:'share',label:'Compartilhar com outro app',icon:'move'});
   if(it.kind==='folder'){if(it.lock){if(keys.has(it.id))o.push({id:'lockNow',label:'Bloquear agora',icon:'lock'});o.push({id:'chg',label:'Alterar senha',icon:'lock'},{id:'rmpw',label:'Remover senha',icon:'unlock'})}else o.push({id:'setpw',label:'Proteger com senha',icon:'lock'});o.push({id:'org',label:'Organizar arquivos por tipo',icon:'sort'})}
   o.push({id:'ren',label:'Renomear',icon:'edit'},{id:'mv',label:'Mover para…',icon:'move'},{id:'del',label:'Excluir',icon:'trash',danger:1});
   const a=await menu(it.name,o);if(!a)return;
   if(it.kind==='folder'&&it.lock&&!keys.has(it.id)&&['ren','mv','org'].includes(a)&&!await unlockFolder(it))return;
-  ({open:()=>openItem(id),dl:()=>downloadItem(it),wa:()=>it.kind==='note'?waNote(it):waFile(it),lockNow:()=>lockNow(it),chg:()=>changePassword(it),rmpw:()=>removePassword(it),setpw:()=>setPassword(it),org:()=>organize(it.id),ren:()=>rename(it),mv:()=>move(it),del:()=>del(it)})[a]()}
+  ({open:()=>openItem(id),dl:()=>downloadItem(it),wa:()=>it.kind==='note'?waNote(it):it.kind==='form'?waForm(it):waFile(it),share:()=>shareItem(it),lockNow:()=>lockNow(it),chg:()=>changePassword(it),rmpw:()=>removePassword(it),setpw:()=>setPassword(it),org:()=>organize(it.id),ren:()=>rename(it),mv:()=>move(it),del:()=>del(it)})[a]()}
 async function downloadItem(it){try{await saveFile(it.name,await readContent(it))}catch(e){toast(e.message)}}
 async function waFile(it){
   if(NATIVE){try{const r=await nativeSend(await readContent(it),it.name,'whatsapp');toast(r.startsWith('ok:')?'Abrindo o WhatsApp…':r.replace(/^erro:/,''))}catch(e){toast(e.message)}return}
@@ -407,12 +432,12 @@ $('#pickBk').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
 async function storageInfo(){let u=0,q=0;try{const e=await navigator.storage.estimate();u=e.usage||0;q=e.quota||0}catch{}let pers=false;try{pers=await navigator.storage.persisted()}catch{}
   const nF=[...items.values()].filter(i=>i.kind==='file').length,nN=[...items.values()].filter(i=>i.kind==='note').length,nD=[...items.values()].filter(i=>i.kind==='folder').length;
   await modal({title:'Armazenamento',cancel:'Fechar',actions:[],body:`<p>${nD} pastas · ${nF} arquivos · ${nN} notas</p>${q?`<div class="meter"><b style="width:${Math.max(1,Math.min(100,u/q*100)).toFixed(1)}%"></b></div><p>${fmtSize(u)} usados de ${fmtSize(q)} disponíveis para este app.</p>`:''}<p>${idb?(pers?'Os dados estão marcados como permanentes neste navegador.':'Os dados ficam neste navegador. Faça backups de vez em quando.'):'Atenção: este navegador não permitiu salvar dados. O que você criar some ao fechar.'}</p>`})}
-function help(){modal({title:'Como funciona',cancel:'Fechar',actions:[],body:`<ul class="help">${NATIVE?'<li><b>Pastas do celular:</b> em Novo › Abrir pastas do celular você navega por Downloads, Documentos, WhatsApp, Câmera e todo o armazenamento. Dá para importar um arquivo, uma pasta inteira, abrir com outro app ou enviar pelo WhatsApp.</li>':''}<li><b>Escolher arquivos:</b> toque em Novo › Escolher arquivos. Abre o seletor do próprio celular, onde você entra em Downloads, Documentos, WhatsApp, Drive e outras pastas e escolhe o que trazer. Uma cópia fica guardada aqui.</li><li><b>Organização automática:</b> ao importar, cada arquivo vai para uma pasta do seu tipo (Imagens, PDFs, Documentos…). Desligue no menu se preferir.</li><li><b>Pastas com senha:</b> o conteúdo de arquivos e notas é criptografado (AES-256) com a sua senha. Os nomes continuam visíveis só para quem abre a pasta. Sem a senha, não há como recuperar.</li><li><b>Bloqueio automático:</b> se você sair do app por mais de 2 minutos, as pastas protegidas se fecham.</li><li><b>Editor:</b> salva sozinho enquanto você escreve. Exporte em .txt, .html ou .md${NATIVE?' (vai para Download/Organizador)':''}, ou envie o texto pelo WhatsApp com negrito e itálico.</li>${NATIVE?'<li><b>WhatsApp:</b> arquivos e notas vão direto para o WhatsApp, já anexados.</li>':''}<li><b>Onde ficam os dados:</b> só neste aparelho e neste navegador. Use Fazer backup para guardar uma cópia.</li></ul>`})}
+function help(){modal({title:'Como funciona',cancel:'Fechar',actions:[],body:`<ul class="help">${NATIVE?'<li><b>Pastas do celular:</b> em Novo › Abrir pastas do celular você navega por Downloads, Documentos, WhatsApp, Câmera e todo o armazenamento. Dá para importar um arquivo, uma pasta inteira, abrir com outro app ou enviar pelo WhatsApp.</li>':''}<li><b>Escolher arquivos:</b> toque em Novo › Escolher arquivos. Abre o seletor do próprio celular, onde você entra em Downloads, Documentos, WhatsApp, Drive e outras pastas e escolhe o que trazer. Uma cópia fica guardada aqui.</li><li><b>Organização automática:</b> ao importar, cada arquivo vai para uma pasta do seu tipo (Imagens, PDFs, Documentos…). Desligue no menu se preferir.</li><li><b>Pastas com senha:</b> o conteúdo de arquivos e notas é criptografado (AES-256) com a sua senha. Os nomes continuam visíveis só para quem abre a pasta. Sem a senha, não há como recuperar.</li><li><b>Bloqueio automático:</b> se você sair do app por mais de 2 minutos, as pastas protegidas se fecham.</li><li><b>Fichas:</b> em Novo › Nova ficha você cadastra nome, endereço, telefone e observações. Cada ficha é salva separada. Use Salvar, ou Salvar e nova para cadastrar várias pessoas seguidas. Em Mais: enviar pelo WhatsApp, compartilhar com outro app ou salvar como arquivo.</li><li><b>Editor:</b> salva sozinho enquanto você escreve. Exporte em .txt, .html ou .md${NATIVE?' (vai para Download/Organizador)':''}, ou envie o texto pelo WhatsApp com negrito e itálico.</li>${NATIVE?'<li><b>WhatsApp:</b> arquivos e notas vão direto para o WhatsApp, já anexados.</li>':''}<li><b>Onde ficam os dados:</b> só neste aparelho e neste navegador. Use Fazer backup para guardar uma cópia.</li></ul>`})}
 const pickDirOrPhone=()=>NATIVE?openPhone():$('#pickDir').click();
 async function mainMenu(){const a=await menu('Menu',[...(NATIVE?[{id:'phone',label:'Pastas do celular',icon:'folder',note:'Downloads, WhatsApp…'}]:[]),{id:'imp',label:'Importar arquivos do celular',icon:'up'},{id:'impd',label:'Importar uma pasta inteira',icon:'folder'},{id:'org',label:'Organizar esta pasta por tipo',icon:'sort'},{id:'smart',label:'Organizar ao importar',icon:'box',note:smart?'Ligado':'Desligado'},{id:'auto',label:'Bloquear ao sair do app',icon:'lock',note:autolock?'Ligado':'Desligado'},{id:'lockall',label:'Bloquear todas as pastas',icon:'lock'},{id:'bk',label:'Fazer backup',icon:'save'},{id:'rs',label:'Restaurar backup',icon:'restore'},{id:'st',label:'Armazenamento',icon:'disk'},{id:'help',label:'Como funciona',icon:'info'}]);
   ({phone:()=>openPhone(),imp:()=>$('#pick').click(),impd:pickDirOrPhone,org:()=>organize(cur),smart:()=>{smart=!smart;setPref('smart',smart);toast(smart?'Organização automática ligada':'Organização automática desligada')},auto:()=>{autolock=!autolock;setPref('autolock',autolock);toast(autolock?'Bloqueio ao sair ligado':'Bloqueio ao sair desligado')},lockall:()=>{lockAll();toast('Todas as pastas protegidas foram bloqueadas')},bk:backup,rs:()=>$('#pickBk').click(),st:storageInfo,help})[a]?.()}
-async function fabMenu(){const a=await menu('Criar ou importar',[{id:'f',label:'Nova pasta',icon:'folder'},{id:'fp',label:'Nova pasta com senha',icon:'lock'},{id:'n',label:'Nova nota no editor',icon:'note'},...(NATIVE?[{id:'p',label:'Abrir pastas do celular',icon:'folder',note:'Downloads, Documentos…'}]:[]),{id:'i',label:'Escolher arquivos do celular',icon:'up'},{id:'d',label:'Importar uma pasta inteira',icon:'folder'}]);
-  ({f:()=>newFolder(false),fp:()=>newFolder(true),n:()=>openEditor(null),p:()=>openPhone(),i:()=>$('#pick').click(),d:pickDirOrPhone})[a]?.()}
+async function fabMenu(){const a=await menu('Criar ou importar',[{id:'f',label:'Nova pasta',icon:'folder'},{id:'fp',label:'Nova pasta com senha',icon:'lock'},{id:'n',label:'Nova nota no editor',icon:'note'},{id:'c',label:'Nova ficha',icon:'user',note:'Nome, endereço, telefone'},...(NATIVE?[{id:'p',label:'Abrir pastas do celular',icon:'folder',note:'Downloads, Documentos…'}]:[]),{id:'i',label:'Escolher arquivos do celular',icon:'up'},{id:'d',label:'Importar uma pasta inteira',icon:'folder'}]);
+  ({f:()=>newFolder(false),fp:()=>newFolder(true),n:()=>openEditor(null),c:()=>openForm(null),p:()=>openPhone(),i:()=>$('#pick').click(),d:pickDirOrPhone})[a]?.()}
 
 /* ---------- pastas reais do celular (só no app Android) ---------- */
 let phStack=[],phEntries=[];
@@ -426,17 +451,30 @@ function phShow(){const B=$('#phBody'),path=phStack[phStack.length-1]||null,dest
   if(!Android.hasAllFiles()){$('#phTitle').value='Pastas do celular';$('#phAll').hidden=true;
     B.innerHTML=`<div class="empty"><svg class="big" viewBox="0 0 64 52"><use href="#i-folder"/></svg><h2>Permita o acesso aos arquivos</h2><p>Para abrir Downloads, Documentos, WhatsApp e as outras pastas, o Android pede a permissão “Acesso a todos os arquivos”. Na tela que abrir, ative a chave do Organizador e volte para cá.</p><div class="row"><button class="btn pri" id="phPerm">${ic('unlock')}Permitir acesso</button></div></div>`;
     $('#phPerm').onclick=()=>Android.requestAllFiles();return}
-  let list;
-  if(!path){$('#phTitle').value='Pastas do celular';list=JSON.parse(Android.roots()).map(r=>({...r,dir:true}))}
-  else{const r=JSON.parse(Android.listDir(path));if(r.error){B.innerHTML=`<div class="empty"><h2>${esc(r.error)}</h2></div>`;return}$('#phTitle').value=r.name;list=r.entries}
+  let list,flat=false;
+  if(!path){$('#phTitle').value='Pastas do celular';
+    const cats=Android.category?[['downloads','Todos os downloads','Tudo o que foi baixado, de qualquer app'],['documents','Todos os documentos','PDF, Word, Excel… de qualquer pasta'],['images','Imagens e fotos','Fotos, prints e imagens recebidas'],['videos','Vídeos',''],['audios','Áudios e músicas','Inclui áudios do WhatsApp']]:[];
+    phEntries=[...cats.map(c=>({cat:c[0],name:c[1],note:c[2],dir:true})),...JSON.parse(Android.roots()).map(r=>({...r,dir:true}))];
+    B.innerHTML=(Android.searchPhone?`<form id="phS" style="display:flex;gap:8px;margin:6px 0 4px"><input id="phQ" type="search" placeholder="Buscar no celular inteiro…" style="flex:1;height:48px;border:1px solid var(--line2);border-radius:12px;background:var(--card);padding:0 12px;font-size:16px"><button class="btn pri">${ic('search')}</button></form>`:'')+
+      (cats.length?`<h3 style="margin:16px 4px 6px;font-size:15px">Do celular inteiro</h3><div class="grid list">${phEntries.slice(0,cats.length).map((e,k)=>phRow(e,k,e.note)).join('')}</div>`:'')+
+      `<h3 style="margin:18px 4px 6px;font-size:15px">Pastas</h3><div class="grid list">${phEntries.slice(cats.length).map((e,k)=>phRow(e,k+cats.length,esc(e.path.replace(/^\/storage\/emulated\/0\/?/,'Interno/')))).join('')}</div>`;
+    const f=$('#phS');if(f)f.onsubmit=ev=>{ev.preventDefault();const q=$('#phQ').value.trim();if(q.length<2){toast('Digite pelo menos 2 letras');return}phStack.push('q:'+q);phShow()};return}
+  let r;
+  if(path.startsWith('cat:')){toast('Procurando no celular…',0);r=JSON.parse(Android.category(path.slice(4)));toast('Pronto',600);flat=true}
+  else if(path.startsWith('q:')){toast('Buscando…',0);r=JSON.parse(Android.searchPhone(path.slice(2)));toast('Pronto',600);flat=true}
+  else r=JSON.parse(Android.listDir(path));
+  if(r.error){B.innerHTML=`<div class="empty"><h2>${esc(r.error)}</h2></div>`;return}
+  $('#phTitle').value=r.name;list=r.entries;if(flat)$('#phAll').hidden=true;
   phEntries=list;
-  if(!list.length){B.innerHTML='<div class="empty"><h2>Pasta vazia</h2></div>';return}
+  if(!list.length){B.innerHTML=`<div class="empty"><h2>${flat?'Nada encontrado':'Pasta vazia'}</h2></div>`;return}
+  if(flat){B.innerHTML=`<p class="meta" style="margin:6px 4px">${list.length}${list.length>=3000?'+':''} arquivo${list.length===1?'':'s'}, do mais recente para o mais antigo</p><div class="grid list">${list.map((e,k)=>phRow(e,k,fmtSize(e.size)+' · '+fmtDate(e.modified)+' · '+esc(e.path.replace(/^\/storage\/emulated\/0\/?/,'').replace(/^Android\/media\/com\.whatsapp\/WhatsApp\/Media\//,'WhatsApp/').replace(/\/[^/]*$/,'')||'Interno'))).join('')}</div>`;return}
   B.innerHTML=`<div class="grid list">${list.map((e,k)=>{const c=catOf(e.name,'');return `<div class="card" data-k="${k}" role="button" tabindex="0"><div class="ico">${e.dir?'<svg viewBox="0 0 64 52"><use href="#i-folder"/></svg>':`<svg class="sh" viewBox="0 0 48 60"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]}">${esc((extOf(e.name)||'arq').toUpperCase())}</b>`}</div><div class="tx"><div class="nm">${esc(e.name)}</div><div class="meta">${e.dir?(path?'Pasta':esc(e.path.replace(/^\/storage\/emulated\/0\/?/,'Interno/'))):fmtSize(e.size)+' · '+fmtDate(e.modified)}</div></div>${e.dir?'':`<button class="kb" data-pm="${k}" aria-label="Opções">${ic('more')}</button>`}</div>`}).join('')}</div>`}
+function phRow(e,k,meta){const c=catOf(e.name,'');return `<div class="card" data-k="${k}" role="button" tabindex="0"><div class="ico">${e.dir?'<svg viewBox="0 0 64 52"><use href="#i-folder"/></svg>':`<svg class="sh" viewBox="0 0 48 60"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]}">${esc((extOf(e.name)||'arq').toUpperCase())}</b>`}</div><div class="tx"><div class="nm">${esc(e.name)}</div><div class="meta">${meta||''}</div></div>${e.dir?'':`<button class="kb" data-pm="${k}" aria-label="Opções">${ic('more')}</button>`}</div>`}
 async function phFileMenu(e){const dest=items.get(cur);
   const a=await menu(e.name,[{id:'imp',label:`Importar para “${dest?dest.name:'Meus arquivos'}”`,icon:'up'},{id:'open',label:'Abrir com app do celular',icon:'note'},{id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'},{id:'sh',label:'Compartilhar…',icon:'move'}]);
   if(a==='imp')await importFiles([{load:()=>phoneFile(e)}],false);if(a==='open')Android.openPath(e.path);if(a==='wa')Android.sharePath(e.path,true);if(a==='sh')Android.sharePath(e.path,false);if(a==='imp')phShow()}
 $('#phBody').addEventListener('click',e=>{const m=e.target.closest('[data-pm]');if(m){phFileMenu(phEntries[+m.dataset.pm]);return}
-  const c=e.target.closest('.card');if(!c)return;const en=phEntries[+c.dataset.k];if(en.dir){phStack.push(en.path);phShow();$('#ph .pg').scrollTop=0}else phFileMenu(en)});
+  const c=e.target.closest('.card');if(!c)return;const en=phEntries[+c.dataset.k];if(en.dir){phStack.push(en.cat?'cat:'+en.cat:en.path);phShow();$('#ph .pg').scrollTop=0}else phFileMenu(en)});
 $('#phBack').onclick=phBack;
 $('#phAll').onclick=async()=>{const path=phStack[phStack.length-1];if(!path)return;const r=JSON.parse(Android.listTree(path));if(r.error){toast(r.error);return}
   if(!r.files.length){toast('Não há arquivos nesta pasta.');return}const tot=r.files.reduce((s,f)=>s+f.size,0);
@@ -444,7 +482,7 @@ $('#phAll').onclick=async()=>{const path=phStack[phStack.length-1];if(!path)retu
   await importFiles(r.files.map(f=>({rel:f.rel,load:()=>phoneFile(f)})),true);phShow()};
 window.__onPermission=()=>{if($('#ph').classList.contains('on'))phShow()};
 window.__back=()=>{if(document.querySelector('.ov')){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return true}
-  if($('#ph').classList.contains('on')){phBack();return true}if(vwItem){closeViewer();return true}if(edOpen){closeEditor();return true}
+  if($('#ph').classList.contains('on')){phBack();return true}if(vwItem){closeViewer();return true}if(edOpen){closeEditor();return true}if(fmOpen){closeForm();return true}
   if($('#top').classList.contains('s')){$('#sBtn').click();return true}if(cur){enter(items.get(cur)?.parentId??null);return true}return false};
 
 /* ---------- editor de texto ---------- */
@@ -512,7 +550,8 @@ function toMd(n){let o='';for(const c of n.childNodes){if(c.nodeType===3){o+=c.n
 const edName=()=>($('#edTitle').value.trim()||'Sem título').replace(/[\\/:*?"<>|#&']/g,' ').trim();
 $('#edWa').onclick=e=>{e.preventDefault();saveNote();openWa(($('#edTitle').value.trim()?`*${$('#edTitle').value.trim()}*\n\n`:'')+toWa(doc))};
 $('#edCopy').onclick=async()=>{try{await navigator.clipboard.writeText(doc.innerText);toast('Texto copiado')}catch{toast('Não foi possível copiar aqui')}};
-$('#edExp').onclick=async()=>{await saveNote();const a=await menu('Exportar nota',[{id:'txt',label:'Texto simples (.txt)',icon:'note'},{id:'html',label:'Página formatada (.html) — abre no Word',icon:'note'},{id:'md',label:'Markdown (.md)',icon:'note'},{id:'copyWa',label:'Copiar formatado para WhatsApp',icon:'copy'}]);if(!a)return;
+$('#edExp').onclick=async()=>{await saveNote();const a=await menu('Exportar nota',[{id:'txt',label:'Texto simples (.txt)',icon:'note'},{id:'html',label:'Página formatada (.html) — abre no Word',icon:'note'},{id:'md',label:'Markdown (.md)',icon:'note'},{id:'share',label:'Compartilhar com outro app',icon:'move',note:'Gmail, SMS…'},{id:'copyWa',label:'Copiar formatado para WhatsApp',icon:'copy'}]);if(!a)return;
+  if(a==='share'){shareAny(($('#edTitle').value.trim()?$('#edTitle').value.trim()+'\n\n':'')+doc.innerText,edName());return}
   const n=edName();
   if(a==='txt')saveFile(n+'.txt',new Blob([doc.innerText],{type:'text/plain'}));
   if(a==='md')saveFile(n+'.md',new Blob([toMd(doc)],{type:'text/markdown'}));
@@ -525,6 +564,50 @@ $('#fNext').onclick=()=>{const m=matches();if(!m.length){$('#fInfo').textContent
 $('#fAll').onclick=()=>{const re=reFor();if(!re)return;let n=0;const w=document.createTreeWalker(doc,NodeFilter.SHOW_TEXT),ns=[];while(w.nextNode())ns.push(w.currentNode);
   for(const t of ns){const c=(t.nodeValue.match(re)||[]).length;if(c){n+=c;t.nodeValue=t.nodeValue.replace(re,()=>$('#fRep').value)}}$('#fInfo').textContent=n?`${n} substituição${n>1?'ões':''}`:'Nada encontrado';if(n)changed()};
 $('#fFind').addEventListener('input',()=>{fIdx=-1;$('#fInfo').textContent=''});
+
+/* ---------- fichas (formulário) ---------- */
+let fmItem=null,fmParent=null,fmOpen=false,fmTimer=null;
+const fmF=()=>({nome:$('#fNome').value.trim(),endereco:$('#fEnd').value.trim(),telefone:$('#fTel').value.trim(),obs:$('#fObs').value.trim()});
+function maskTel(v){let d=v.replace(/\D/g,'');if(d.length>11&&d.startsWith('55'))d=d.slice(2);d=d.slice(0,11);
+  if(d.length<=2)return d?'('+d:'';if(d.length<=6)return`(${d.slice(0,2)}) ${d.slice(2)}`;if(d.length<=10)return`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;return`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`}
+function fmText(f){return[`*${f.nome}*`,f.endereco&&`Endereço: ${f.endereco}`,f.telefone&&`Telefone: ${f.telefone}`,f.obs&&`Observações:\n${f.obs}`].filter(Boolean).join('\n')}
+function fmLinks(){const f=fmF(),intl=f.telefone.startsWith('+'),d=f.telefone.replace(/\D/g,''),wa=intl?d:(d.length>=10?'55'+d:'');
+  const set=(el,h)=>{if(h){el.href=h;el.removeAttribute('aria-disabled')}else{el.removeAttribute('href');el.setAttribute('aria-disabled','true')}};
+  set($('#fCall'),d.length>=8?'tel:'+(intl?'+':'')+d:'');set($('#fWaChat'),wa?'https://wa.me/'+wa:'');set($('#fMap'),f.endereco?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(f.endereco):'')}
+async function openForm(it,parent){fmItem=it||null;fmParent=it?it.parentId:(parent!==undefined?parent:cur);fmOpen=true;$('#fmForm').reset();$('#fm').classList.add('on');$('#fmSt').textContent='';$('#fm .pg').scrollTop=0;
+  $('#fmTitle').value=it?it.name:'Nova ficha';$('#fmInfo').textContent=it?'Criada em '+fmtDate(it.created):'';
+  if(it){try{const d=JSON.parse(await (await readContent(it)).text());$('#fNome').value=d.nome||'';$('#fEnd').value=d.endereco||'';$('#fTel').value=d.telefone||'';$('#fObs').value=d.obs||'';$('#fmSt').textContent='Salvo'}catch(e){$('#fmSt').textContent=e.message}}
+  fmLinks();if(!it)setTimeout(()=>$('#fNome').focus(),60)}
+async function saveForm(){clearTimeout(fmTimer);if(!fmOpen)return;const f=fmF();
+  if(!f.nome){if(fmItem||f.endereco||f.telefone||f.obs)$('#fmSt').textContent='Digite o nome para salvar';return false}
+  if(!fmItem){fmItem={id:uid(),kind:'form',parentId:fmParent,name:uniqueName(fmParent,f.nome),mime:'application/json',created:Date.now()};items.set(fmItem.id,fmItem)}
+  else if(fmItem.name!==f.nome)fmItem.name=uniqueName(fmItem.parentId,f.nome,fmItem.id);
+  const s=JSON.stringify(f);fmItem.size=s.length;fmItem.updated=Date.now();
+  try{await writeContent(fmItem,new Blob([s],{type:'application/json'}));await saveMeta(fmItem);$('#fmSt').textContent='Salvo';$('#fmTitle').value=fmItem.name;if(!$('#fmInfo').textContent)$('#fmInfo').textContent='Criada em '+fmtDate(fmItem.created);return true}
+  catch(e){$('#fmSt').textContent='Não salvou: '+e.message;return false}}
+async function closeForm(skip){if(!skip)await saveForm();fmOpen=false;fmItem=null;$('#fm').classList.remove('on');render()}
+async function shareItem(it){try{const t=await (await readContent(it)).text();if(it.kind==='form')shareAny(fmText(JSON.parse(t)).replace(/\*/g,''),it.name);else{const d=document.createElement('div');d.innerHTML=sanitize(t);shareAny(it.name+'\n\n'+d.innerText,it.name)}}catch(e){toast(e.message)}}
+async function waForm(it){try{openWa(fmText(JSON.parse(await (await readContent(it)).text())))}catch(e){toast(e.message)}}
+$('#fmForm').addEventListener('input',e=>{const t=e.target;if(t.id==='fTel'&&!/^delete/.test(e.inputType||'')&&!t.value.startsWith('+'))t.value=maskTel(t.value);
+  fmLinks();$('#fmSt').textContent='Editando…';clearTimeout(fmTimer);fmTimer=setTimeout(saveForm,900)});
+$('#fmForm').addEventListener('submit',e=>{e.preventDefault();saveForm()});
+$('#fmBack').onclick=()=>closeForm();
+function shareAny(text,subject){if(NATIVE&&Android.shareTextAny){Android.shareTextAny(text,subject||'');return}
+  try{navigator.clipboard.writeText(text);toast('Texto copiado — cole no app que quiser')}catch{toast('Não foi possível compartilhar aqui')}}
+const fmFile=f=>('Ficha - '+f.nome).replace(/[\\/:*?"<>|#&']/g,' ').replace(/\s+/g,' ').trim();
+function fmHtml(f){const row=(k,v)=>v?`<tr><th>${k}</th><td>${esc(v).replace(/\n/g,'<br>')}</td></tr>`:'';
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(fmFile(f))}</title><style>body{font:16px/1.6 Arial,sans-serif;max-width:720px;margin:40px auto;padding:0 18px;color:#171717}h1{font-size:26px;border-bottom:3px solid #f6c04a;padding-bottom:8px}table{border-collapse:collapse;width:100%}th{text-align:left;width:140px;vertical-align:top;color:#555;padding:10px 12px 10px 0}td{padding:10px 0}tr+tr{border-top:1px solid #ddd}p{color:#888;font-size:13px;margin-top:30px}</style></head><body><h1>${esc(f.nome)}</h1><table>${row('Endereço',f.endereco)}${row('Telefone',f.telefone)}${row('Observações',f.obs)}</table><p>Ficha salva em ${new Date().toLocaleDateString('pt-BR')}</p></body></html>`}
+$('#fmSave').onclick=async()=>{if(!fmF().nome){toast('Preencha o nome para salvar');$('#fNome').focus();return}if(await saveForm())toast('Ficha salva')};
+$('#fmNew').onclick=async()=>{if(!fmF().nome){toast('Preencha o nome para salvar');$('#fNome').focus();return}const par=fmParent;if(await saveForm()){toast('Ficha salva — preencha a próxima');await openForm(null,par)}};
+$('#fmMore').onclick=async()=>{const f=fmF();
+  const a=await menu(f.nome||'Ficha',[{id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'},{id:'share',label:'Compartilhar com outro app',icon:'move',note:'Gmail, SMS, Telegram…'},{id:'txt',label:'Salvar como arquivo de texto (.txt)',icon:'save'},{id:'html',label:'Salvar como página (.html)',icon:'save',note:'Abre no Word'},{id:'copy',label:'Copiar',icon:'copy'},...(fmItem?[{id:'del',label:'Excluir ficha',icon:'trash',danger:1}]:[])]);
+  if(!a)return;if(a!=='del'&&!f.nome){toast('Preencha o nome primeiro');return}if(a!=='del')await saveForm();
+  if(a==='wa')openWa(fmText(f));
+  if(a==='share')shareAny(fmText(f).replace(/\*/g,''),fmFile(f));
+  if(a==='txt')saveFile(fmFile(f)+'.txt',new Blob([fmText(f).replace(/\*/g,'')],{type:'text/plain'}));
+  if(a==='html')saveFile(fmFile(f)+'.html',new Blob([fmHtml(f)],{type:'text/html'}));
+  if(a==='copy'){try{await navigator.clipboard.writeText(fmText(f).replace(/\*/g,''));toast('Ficha copiada')}catch{toast('Não foi possível copiar aqui')}}
+  if(a==='del'){const it=fmItem;await del(it);if(!items.has(it.id))closeForm(true)}};
 
 /* ---------- visualizador ---------- */
 let vwItem=null,vwUrl=null;
@@ -544,7 +627,7 @@ $('#vEdit').onclick=async()=>{const it=vwItem,t=await (await readContent(it)).te
 
 /* ---------- ligações da interface ---------- */
 $('#back').innerHTML=ic('back');$('#sBtn').innerHTML=ic('search');$('#sIco').innerHTML=ic('search','sm');$('#mBtn').innerHTML=ic('more');$('#fab').innerHTML=ic('plus')+'Novo';
-$('#edBack').innerHTML=ic('back');$('#phBack').innerHTML=ic('back');$('#vBack').innerHTML=ic('back');$('#vMore').innerHTML=ic('more');
+$('#edBack').innerHTML=ic('back');$('#fmBack').innerHTML=ic('back');$('#fCall').innerHTML='Ligar';$('#fmMore').innerHTML=ic('more')+'Mais';$('#fmNew').textContent='Salvar e nova';$('#fmSave').innerHTML=ic('check')+'Salvar';$('#fWaChat').innerHTML=ic('wa')+'Conversar no WhatsApp';$('#phBack').innerHTML=ic('back');$('#vBack').innerHTML=ic('back');$('#vMore').innerHTML=ic('more');
 $('#edCopy').innerHTML=ic('copy')+'Copiar';$('#edExp').innerHTML=ic('dl')+'Exportar';$('#edWa').innerHTML=ic('wa')+'WhatsApp';$('#vDl').innerHTML=ic('dl')+'Baixar';$('#vWa').innerHTML=ic('wa')+'WhatsApp';$('#vEdit').innerHTML=ic('edit')+'Abrir no editor';
 const setV=()=>{$('#vBtn').innerHTML=ic(view==='grid'?'list':'grid');$('#vBtn').setAttribute('aria-label',view==='grid'?'Ver em lista':'Ver em grade')};setV();
 $('#sort').value=sort;$('#sort').onchange=e=>{sort=e.target.value;setPref('sort',sort);render()};
@@ -555,14 +638,14 @@ $('#q').oninput=e=>{query=e.target.value.trim().toLowerCase();render()};
 $('#mBtn').onclick=mainMenu;$('#fab').onclick=fabMenu;
 $('#crumbs').onclick=e=>{const b=e.target.closest('[data-go]');if(b)enter(b.dataset.go||null)};
 $('#list').addEventListener('click',e=>{const m=e.target.closest('[data-menu]');if(m){e.stopPropagation();itemMenu(m.dataset.menu);return}
-  const d=e.target.closest('[data-do]');if(d){({folder:()=>newFolder(false),note:()=>openEditor(null),import:()=>NATIVE?openPhone():$('#pick').click()})[d.dataset.do]();return}
+  const d=e.target.closest('[data-do]');if(d){({folder:()=>newFolder(false),note:()=>openEditor(null),form:()=>openForm(null),import:()=>NATIVE?openPhone():$('#pick').click()})[d.dataset.do]();return}
   const c=e.target.closest('.card');if(c)openItem(c.dataset.id)});
 $('#list').addEventListener('keydown',e=>{const c=e.target.closest('.card');if(c&&e.target===c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openItem(c.dataset.id)}});
 let pressT;$('#list').addEventListener('pointerdown',e=>{const c=e.target.closest('.card');if(!c||e.target.closest('[data-menu]'))return;pressT=setTimeout(()=>{pressT='done';itemMenu(c.dataset.id)},550)});
 ['pointerup','pointerleave','pointercancel','scroll'].forEach(ev=>$('#list').addEventListener(ev,()=>{if(pressT!=='done')clearTimeout(pressT)},true));
 $('#list').addEventListener('click',e=>{if(pressT==='done'){pressT=null;e.stopImmediatePropagation()}},true);
 $('#list').addEventListener('contextmenu',e=>{const c=e.target.closest('.card');if(c)e.preventDefault()});
-let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(edOpen)saveNote()}else if(autolock&&hiddenAt&&Date.now()-hiddenAt>120000&&keys.size){lockAll();toast('Pastas protegidas bloqueadas por segurança')}});
+let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(edOpen)saveNote();if(fmOpen)saveForm()}else if(autolock&&hiddenAt&&Date.now()-hiddenAt>120000&&keys.size){lockAll();toast('Pastas protegidas bloqueadas por segurança')}});
 
 /* ---------- início ---------- */
 async function seed(){const now=Date.now(),mk=(name,parentId,extra={})=>{const it={id:uid(),kind:'folder',parentId,name,created:now,updated:now,...extra};items.set(it.id,it);return it};

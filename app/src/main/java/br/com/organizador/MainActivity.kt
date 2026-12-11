@@ -293,6 +293,53 @@ class MainActivity : ComponentActivity() {
         return "Download/Organizador/${out.name}"
     }
 
+    /* ---------------- categorias e busca em todo o celular ---------------- */
+
+    private val docExts = listOf("pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv",
+        "ppt", "pptx", "odp", "epub", "pages", "numbers", "key", "hwp", "xml", "json", "html", "htm", "zip", "rar", "7z", "apk")
+
+    private fun queryFiles(uri: Uri, selection: String?, args: Array<String>?): JSONArray {
+        val arr = JSONArray()
+        val proj = arrayOf(
+            MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED
+        )
+        try {
+            contentResolver.query(uri, proj, selection, args, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")?.use { c ->
+                val iD = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
+                val iM = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+                while (c.moveToNext() && arr.length() < 3000) {
+                    val path = c.getString(iD) ?: continue
+                    if (path.contains("/.")) continue
+                    val f = File(path)
+                    if (!f.isFile) continue
+                    arr.put(
+                        JSONObject().put("name", f.name).put("path", f.absolutePath).put("dir", false)
+                            .put("size", f.length()).put("modified", c.getLong(iM) * 1000)
+                    )
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return arr
+    }
+
+    private fun walkFiles(dir: File, keep: (File) -> Boolean): JSONArray {
+        val arr = JSONArray()
+        dir.walkTopDown().onEnter { !it.name.startsWith(".") && it.name != "data" && it.name != "obb" }
+            .filter { it.isFile && !it.name.startsWith(".") && keep(it) }
+            .sortedByDescending { it.lastModified() }.take(3000)
+            .forEach { f ->
+                arr.put(JSONObject().put("name", f.name).put("path", f.absolutePath).put("dir", false)
+                    .put("size", f.length()).put("modified", f.lastModified()))
+            }
+        return arr
+    }
+
+    private fun extSelection(exts: List<String>): Pair<String, Array<String>> =
+        exts.joinToString(" OR ") { "LOWER(" + MediaStore.MediaColumns.DISPLAY_NAME + ") LIKE ?" } to
+            exts.map { "%.$it" }.toTypedArray()
+
     /* ---------------- arquivos do celular servidos ao WebView ---------------- */
 
     private inner class PhoneFiles : WebViewAssetLoader.PathHandler {
@@ -425,6 +472,51 @@ class MainActivity : ComponentActivity() {
         fun shareText(text: String) {
             val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
             shareIntent(i, true)
+        }
+
+        @JavascriptInterface
+        fun category(kind: String): String {
+            if (!hasStorage()) return JSONObject().put("error", "Sem permissão").toString()
+            val files = MediaStore.Files.getContentUri("external")
+            val (name, arr) = when (kind) {
+                "downloads" -> "Todos os downloads" to (
+                    if (Build.VERSION.SDK_INT >= 29) queryFiles(MediaStore.Downloads.EXTERNAL_CONTENT_URI, null, null)
+                    else walkFiles(File(storageRoot, Environment.DIRECTORY_DOWNLOADS)) { true })
+                "documents" -> {
+                    val (sel, args) = extSelection(docExts)
+                    "Todos os documentos" to queryFiles(files, sel, args).let { r ->
+                        if (r.length() > 0) r else walkFiles(storageRoot) { docExts.contains(it.extension.lowercase()) }
+                    }
+                }
+                "images" -> "Imagens e fotos" to queryFiles(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null)
+                "videos" -> "Vídeos" to queryFiles(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, null)
+                "audios" -> "Áudios e músicas" to queryFiles(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, null, null)
+                else -> "" to JSONArray()
+            }
+            return JSONObject().put("name", name).put("entries", arr).toString()
+        }
+
+        @JavascriptInterface
+        fun searchPhone(q: String): String {
+            if (!hasStorage()) return JSONObject().put("error", "Sem permissão").toString()
+            val term = q.trim()
+            if (term.length < 2) return JSONObject().put("name", "Busca").put("entries", JSONArray()).toString()
+            var arr = queryFiles(
+                MediaStore.Files.getContentUri("external"),
+                "LOWER(" + MediaStore.MediaColumns.DISPLAY_NAME + ") LIKE ?", arrayOf("%" + term.lowercase() + "%")
+            )
+            if (arr.length() == 0) arr = walkFiles(storageRoot) { it.name.contains(term, ignoreCase = true) }
+            return JSONObject().put("name", "Busca: $term").put("entries", arr).toString()
+        }
+
+        @JavascriptInterface
+        fun shareTextAny(text: String, subject: String) {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                if (subject.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
+            }
+            shareIntent(i, false)
         }
 
         @JavascriptInterface
