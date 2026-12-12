@@ -587,7 +587,7 @@ class MainActivity : ComponentActivity() {
                 startActivity(
                     Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                        .putExtra(Settings.EXTRA_CHANNEL_ID, Reminders.CHANNEL)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, Reminders.channel(this@MainActivity))
                 )
             } catch (_: Exception) { }
         }
@@ -610,6 +610,12 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) { }
             }
         }
+
+        @JavascriptInterface
+        fun getAlarmMode(): Boolean = Reminders.alarmMode(this@MainActivity)
+
+        @JavascriptInterface
+        fun setAlarmMode(on: Boolean) = Reminders.setAlarmMode(this@MainActivity, on)
 
         @JavascriptInterface
         fun testNotification() {

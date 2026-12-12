@@ -23,13 +23,20 @@ import java.util.Calendar
  * Tudo fica só neste aparelho.
  */
 object Reminders {
-    const val CHANNEL = "lembretes"
+    const val CHANNEL_ALARM = "lembretes_despertador"
+    const val CHANNEL_NOTIF = "lembretes_notificacao"
     const val ACTION_FIRE = "br.com.organizador.LEMBRETE"
     const val ACTION_SNOOZE = "br.com.organizador.ADIAR"
     const val ACTION_DONE = "br.com.organizador.CONCLUIDO"
     private const val PREFS = "lembretes"
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun config(ctx: Context) = ctx.getSharedPreferences("lembretes_config", Context.MODE_PRIVATE)
+
+    /** true = toca como despertador (volume de alarme, repete até você ver). */
+    fun alarmMode(ctx: Context): Boolean = config(ctx).getBoolean("despertador", true)
+    fun setAlarmMode(ctx: Context, on: Boolean) = config(ctx).edit().putBoolean("despertador", on).apply()
+    fun channel(ctx: Context): String = if (alarmMode(ctx)) CHANNEL_ALARM else CHANNEL_NOTIF
 
     fun all(ctx: Context): List<JSONObject> = prefs(ctx).all.values.mapNotNull { v ->
         (v as? String)?.let { s -> try { JSONObject(s) } catch (e: Exception) { null } }
@@ -69,20 +76,45 @@ object Reminders {
 
     fun createChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) != null) return
-        val ch = NotificationChannel(CHANNEL, "Lembretes", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Avisos das notas e fichas"
-            enableVibration(true)
-            enableLights(true)
-            setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
+        try { nm.deleteNotificationChannel("lembretes") } catch (_: Exception) { }
+        val pattern = longArrayOf(0, 700, 400, 700, 400, 700)
+        if (nm.getNotificationChannel(CHANNEL_ALARM) == null) {
+            val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val ch = NotificationChannel(CHANNEL_ALARM, "Lembretes (despertador)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Toca com o som e o volume de despertador e repete até você ver"
+                enableVibration(true)
+                vibrationPattern = pattern
+                enableLights(true)
+                setBypassDnd(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(
+                    alarmSound,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            }
+            nm.createNotificationChannel(ch)
         }
-        nm.createNotificationChannel(ch)
+        if (nm.getNotificationChannel(CHANNEL_NOTIF) == null) {
+            val ch = NotificationChannel(CHANNEL_NOTIF, "Lembretes (notificação)", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Toca uma vez com o som de notificação"
+                enableVibration(true)
+                vibrationPattern = pattern
+                enableLights(true)
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            }
+            nm.createNotificationChannel(ch)
+        }
     }
 
     /** Próxima vez que o lembrete toca depois de [after], ou -1 se não toca mais. */
@@ -155,6 +187,8 @@ object Reminders {
             return -1
         }
         setExact(ctx, t, alarmIntent(ctx, id, false, t))
+        r.put("pendingAt", t)
+        save(ctx, r)
         return t
     }
 
@@ -168,6 +202,18 @@ object Reminders {
         for (r in all(ctx)) schedule(ctx, r)
     }
 
+    /** Depois de ligar o celular: avisa o que tocaria enquanto ele estava desligado (até 3 dias). */
+    fun fireMissed(ctx: Context) {
+        val now = System.currentTimeMillis()
+        for (r in all(ctx)) {
+            val p = r.optLong("pendingAt", 0)
+            if (p in 1 until now && now - p < 3L * 24 * 3600 * 1000) notify(ctx, r, late = true)
+            r.put("pendingAt", 0)
+            save(ctx, r)
+            schedule(ctx, r)
+        }
+    }
+
     fun snooze(ctx: Context, id: String, minutes: Int) {
         val t = System.currentTimeMillis() + minutes * 60_000L
         setExact(ctx, t, alarmIntent(ctx, id, true, t))
@@ -178,7 +224,7 @@ object Reminders {
             (Build.VERSION.SDK_INT < 33 ||
                 ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    fun notify(ctx: Context, r: JSONObject) {
+    fun notify(ctx: Context, r: JSONObject, late: Boolean = false) {
         createChannel(ctx)
         if (!canNotify(ctx)) return
         val id = r.optString("id")
@@ -200,9 +246,10 @@ object Reminders {
             Intent(ctx, ReminderReceiver::class.java).setAction(ACTION_DONE).putExtra("id", id), flags
         )
         val icon = Icon.createWithResource(ctx, R.drawable.ic_notif)
-        val title = r.optString("title").ifBlank { "Lembrete" }
+        val title = (if (late) "Atrasado: " else "") + r.optString("title").ifBlank { "Lembrete" }
         val text = r.optString("text").ifBlank { "Toque para abrir" }
-        val n = Notification.Builder(ctx, CHANNEL)
+        val alarm = alarmMode(ctx)
+        val n = Notification.Builder(ctx, if (alarm) CHANNEL_ALARM else CHANNEL_NOTIF)
             .setSmallIcon(R.drawable.ic_notif)
             .setContentTitle(title)
             .setContentText(text)
@@ -214,6 +261,7 @@ object Reminders {
             .addAction(Notification.Action.Builder(icon, "Adiar 10 min", snooze).build())
             .addAction(Notification.Action.Builder(icon, "Concluído", done).build())
             .build()
+        if (alarm) n.flags = n.flags or Notification.FLAG_INSISTENT
         ctx.getSystemService(NotificationManager::class.java).notify(nid, n)
     }
 }
@@ -226,6 +274,8 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             Reminders.ACTION_FIRE -> {
                 val r = Reminders.get(ctx, id) ?: return
+                r.put("pendingAt", 0)
+                Reminders.save(ctx, r)
                 Reminders.notify(ctx, r)
                 if (!intent.getBooleanExtra("snooze", false)) {
                     val at = intent.getLongExtra("at", 0)
@@ -245,6 +295,6 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Reminders.createChannel(ctx)
-        Reminders.rescheduleAll(ctx)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) Reminders.fireMissed(ctx) else Reminders.rescheduleAll(ctx)
     }
 }
