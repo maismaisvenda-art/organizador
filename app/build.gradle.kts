@@ -11,8 +11,8 @@ android {
         applicationId = "br.com.organizador"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
     // Assinatura fixa: cada APK novo instala por cima do anterior sem apagar os dados
     signingConfigs {

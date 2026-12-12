@@ -10,6 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.PowerManager
+import android.app.AlarmManager
+import android.app.NotificationManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
@@ -71,12 +74,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var pendingOpen: String? = null
+
+    private val notifPerm =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { notifyPermission() }
+
     private val legacyPerms =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { notifyPermission() }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingOpen = intent?.getStringExtra("open")
+        Reminders.createChannel(this)
         File(cacheDir, "tx").deleteRecursively()
         File(cacheDir, "share").deleteRecursively()
 
@@ -158,6 +168,12 @@ class MainActivity : ComponentActivity() {
         else web.restoreState(savedInstanceState)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val id = intent.getStringExtra("open") ?: return
+        if (::web.isInitialized) web.evaluateJavascript("window.__openItem&&window.__openItem(" + JSONObject.quote(id) + ")", null)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
@@ -193,7 +209,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun notifyPermission() {
-        if (::web.isInitialized) web.evaluateJavascript("window.__onPermission&&window.__onPermission(${hasStorage()})", null)
+        if (::web.isInitialized) {
+            web.evaluateJavascript("window.__onPermission&&window.__onPermission(${hasStorage()})", null)
+            web.evaluateJavascript("window.__onNotifStatus&&window.__onNotifStatus()", null)
+        }
     }
 
     /* ---------------- utilidades ---------------- */
@@ -507,6 +526,98 @@ class MainActivity : ComponentActivity() {
             )
             if (arr.length() == 0) arr = walkFiles(storageRoot) { it.name.contains(term, ignoreCase = true) }
             return JSONObject().put("name", "Busca: $term").put("entries", arr).toString()
+        }
+
+        /* ---------- lembretes ---------- */
+
+        @JavascriptInterface
+        fun takePendingOpen(): String {
+            val s = pendingOpen ?: ""
+            pendingOpen = null
+            return s
+        }
+
+        @JavascriptInterface
+        fun syncReminders(json: String) {
+            try { Reminders.replaceAll(this@MainActivity, JSONArray(json)) } catch (_: Exception) { }
+        }
+
+        @JavascriptInterface
+        fun setReminder(json: String): Double {
+            return try {
+                val r = JSONObject(json)
+                Reminders.save(this@MainActivity, r)
+                Reminders.schedule(this@MainActivity, r).toDouble()
+            } catch (e: Exception) {
+                -1.0
+            }
+        }
+
+        @JavascriptInterface
+        fun cancelReminder(id: String) = Reminders.remove(this@MainActivity, id)
+
+        @JavascriptInterface
+        fun notifStatus(): String {
+            val am = getSystemService(AlarmManager::class.java)
+            val pm = getSystemService(PowerManager::class.java)
+            return JSONObject()
+                .put("notif", Reminders.canNotify(this@MainActivity))
+                .put("exact", Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+                .put("battery", pm.isIgnoringBatteryOptimizations(packageName))
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun requestNotifications() = runOnUiThread {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                try {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                } catch (_: Exception) { }
+            }
+        }
+
+        @JavascriptInterface
+        fun openSoundSettings() = runOnUiThread {
+            Reminders.createChannel(this@MainActivity)
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, Reminders.CHANNEL)
+                )
+            } catch (_: Exception) { }
+        }
+
+        @SuppressLint("BatteryLife")
+        @JavascriptInterface
+        fun openBatterySettings() = runOnUiThread {
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) { }
+            }
+        }
+
+        @JavascriptInterface
+        fun openExactAlarmSettings() = runOnUiThread {
+            if (Build.VERSION.SDK_INT >= 31) {
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                } catch (_: Exception) { }
+            }
+        }
+
+        @JavascriptInterface
+        fun testNotification() {
+            Reminders.notify(
+                this@MainActivity,
+                JSONObject().put("id", "teste-organizador").put("title", "Teste de lembrete")
+                    .put("text", "Se você ouviu o som, os lembretes estão funcionando.")
+            )
         }
 
         @JavascriptInterface

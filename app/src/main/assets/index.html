@@ -88,6 +88,9 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 .list .ico{width:44px;height:38px;margin:0}.list .ico>svg.sh{width:30px;height:38px}.list .ico img{width:44px;height:38px}
 .list .ext{font-size:8px;left:0;bottom:2px}.list .lk{width:20px;height:20px;right:-4px;bottom:-4px}
 .list .kb{top:50%;transform:translateY(-50%)}
+.bell{position:absolute;left:-2px;top:-4px;width:24px;height:24px;border-radius:50%;background:#e0661a;color:#fff;display:grid;place-items:center;border:2px solid var(--card)}.bell .i{width:13px;height:13px}
+.list .bell{width:20px;height:20px;left:-6px;top:-6px}
+.ibtn.on{color:#e0661a}
 .empty{max-width:440px;margin:48px auto;text-align:center;color:var(--mute)}
 .empty svg.big{width:150px;height:120px}
 .empty h2{color:var(--ink);font-size:22px;margin:12px 0 6px}
@@ -143,7 +146,7 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 @media(max-width:480px){.edFoot .st{flex:1 1 100%}.edFoot .btn{flex:1}}
 </style>
 <section class="ed" id="ed" aria-label="Editor de texto">
-  <div class="edTop"><button class="ibtn" id="edBack" aria-label="Fechar editor"></button><input id="edTitle" placeholder="Título da nota" aria-label="Título"><span class="st" id="edSt"></span></div>
+  <div class="edTop"><button class="ibtn" id="edBack" aria-label="Fechar editor"></button><input id="edTitle" placeholder="Título da nota" aria-label="Título"><span class="st" id="edSt"></span><button class="ibtn" id="edBell" aria-label="Lembrete"></button></div>
   <div class="tb" id="tb"></div>
   <div class="fbar" id="fbar"><input type="text" id="fFind" placeholder="Localizar"><input type="text" id="fRep" placeholder="Substituir por"><label class="meta"><input type="checkbox" id="fCase"> Maiúsc./minúsc.</label><button class="btn" id="fNext">Próximo</button><button class="btn" id="fAll">Substituir tudo</button><span class="meta" id="fInfo"></span></div>
   <div class="pg"><div id="doc" contenteditable="true" spellcheck="true"></div></div>
@@ -170,7 +173,7 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 #fm .edFoot .btn{white-space:nowrap;padding:0 12px}
 </style>
 <section class="ed" id="fm" aria-label="Ficha">
-  <div class="edTop"><button class="ibtn" id="fmBack" aria-label="Fechar ficha"></button><input id="fmTitle" readonly aria-label="Ficha"><span class="st" id="fmSt"></span></div>
+  <div class="edTop"><button class="ibtn" id="fmBack" aria-label="Fechar ficha"></button><input id="fmTitle" readonly aria-label="Ficha"><span class="st" id="fmSt"></span><button class="ibtn" id="fmBell" aria-label="Lembrete"></button></div>
   <div class="pg"><form class="fcard" id="fmForm" autocomplete="off">
     <label for="fNome">Nome *</label><input id="fNome" name="nome" autocomplete="off" placeholder="Nome completo">
     <label for="fEnd">Endereço</label><textarea id="fEnd" name="endereco" rows="2" placeholder="Rua, número, bairro, cidade"></textarea>
@@ -203,6 +206,10 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 .dlg p{margin:6px 0 12px;color:var(--mute);font-size:15px}
 .dlg label.f{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 .dlg input[type=text],.dlg input[type=password],.dlg input[type=number],.dlg input[type=url]{width:100%;height:48px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px}
+.dlg input[type=date],.dlg input[type=time],.dlg select{width:100%;height:48px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.days{display:flex;gap:6px;flex-wrap:wrap}.days label{cursor:pointer}.days input{position:absolute;opacity:0;width:1px;height:1px}.days span{display:grid;place-items:center;min-width:44px;height:44px;border-radius:22px;border:1px solid var(--line2);font-weight:650;font-size:14px;padding:0 8px}.days input:checked+span{background:var(--acc);color:var(--accInk);border-color:var(--acc)}.days input:focus-visible+span{outline:2px solid var(--acc)}
+.perm{border:1px solid var(--line);border-radius:12px;padding:6px 12px;margin-bottom:12px}.pr{display:flex;align-items:center;gap:8px;min-height:46px;font-weight:600;font-size:15px}.pr .ok{margin-left:auto;color:var(--wa);font-size:13px}.pr .btn{margin-left:auto;min-height:36px;font-size:14px}.pr+.pr{border-top:1px solid var(--line)}
 .dlg .chk{display:flex;align-items:center;gap:10px;margin:14px 0;font-weight:600}.dlg .chk input{width:22px;height:22px}
 .err{color:var(--dan);font-weight:600;font-size:14px;margin:8px 0 0}
 .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:18px}
@@ -221,7 +228,7 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const P={undo:'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',redo:'m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3',ul:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',ol:'M10 6h10M10 12h10M10 18h10M4 4h1v4M3 14h3l-3 4h3',chk:'M4 5h6v6H4zM5.5 8l1.5 1.5L9 6.5M13 8h7M4 14h6v6H4zM13 17h7',al:'M4 6h16M4 10h10M4 14h16M4 18h10',ac:'M4 6h16M7 10h10M4 14h16M7 18h10',ar:'M4 6h16M10 10h10M4 14h16M10 18h10',aj:'M4 6h16M4 10h16M4 14h16M4 18h16',ind:'M4 6h16M11 10h9M11 14h9M4 18h16M4 9l3 3-3 3',out:'M4 6h16M11 10h9M11 14h9M4 18h16M7 9l-3 3 3 3',link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',hr:'M4 12h16M4 7h.01M20 17h.01',table:'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',image:'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',clear:'M6 18h8M10 6l-4 12M7 6h11M15 14l5 5M20 14l-5 5',check:'M5 12l5 5 9-10',user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4.5 4-7 8-7s7 2.5 8 7',search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',more:'M5 12h.01M12 12h.01M19 12h.01',back:'M15 18l-6-6 6-6',plus:'M12 5v14M5 12h14',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z',dl:'M12 4v11M7 10l5 5 5-5M5 20h14',wa:'M4 20l1.4-4.3A8 8 0 1 1 8.5 19zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a3.6 3.6 0 0 1-1.7-1.7l.8-1-1-2z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',copy:'M9 9h11v11H9zM5 15V4h11',x:'M6 6l12 12M18 6 6 18',folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',note:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',up:'M12 19V5M6 11l6-6 6 6',edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',move:'M5 12h14M13 6l6 6-6 6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',sort:'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4',box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',disk:'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',save:'M5 4h11l3 3v13H5zM8 4v5h7V4',restore:'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',find:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8 11h6'};
+const P={undo:'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',redo:'m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3',ul:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',ol:'M10 6h10M10 12h10M10 18h10M4 4h1v4M3 14h3l-3 4h3',chk:'M4 5h6v6H4zM5.5 8l1.5 1.5L9 6.5M13 8h7M4 14h6v6H4zM13 17h7',al:'M4 6h16M4 10h10M4 14h16M4 18h10',ac:'M4 6h16M7 10h10M4 14h16M7 18h10',ar:'M4 6h16M10 10h10M4 14h16M10 18h10',aj:'M4 6h16M4 10h16M4 14h16M4 18h16',ind:'M4 6h16M11 10h9M11 14h9M4 18h16M4 9l3 3-3 3',out:'M4 6h16M11 10h9M11 14h9M4 18h16M7 9l-3 3 3 3',link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',hr:'M4 12h16M4 7h.01M20 17h.01',table:'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',image:'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01',clear:'M6 18h8M10 6l-4 12M7 6h11M15 14l5 5M20 14l-5 5',check:'M5 12l5 5 9-10',bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4.5 4-7 8-7s7 2.5 8 7',search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',more:'M5 12h.01M12 12h.01M19 12h.01',back:'M15 18l-6-6 6-6',plus:'M12 5v14M5 12h14',grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',lock:'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',unlock:'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z',dl:'M12 4v11M7 10l5 5 5-5M5 20h14',wa:'M4 20l1.4-4.3A8 8 0 1 1 8.5 19zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.6-2-1-1 .8a3.6 3.6 0 0 1-1.7-1.7l.8-1-1-2z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',copy:'M9 9h11v11H9zM5 15V4h11',x:'M6 6l12 12M18 6 6 18',folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',note:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',up:'M12 19V5M6 11l6-6 6 6',edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',move:'M5 12h14M13 6l6 6-6 6',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',sort:'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4',box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',disk:'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',save:'M5 4h11l3 3v13H5zM8 4v5h7V4',restore:'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',find:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8 11h6'};
 const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
 const fmtSize=b=>b<1024?b+' B':b<1048576?Math.round(b/1024)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';
@@ -249,7 +256,8 @@ const chain=id=>{const a=[];let p=items.get(id);while(p){a.unshift(p);p=items.ge
 const lockOf=it=>{let p=it.kind==='folder'?it:items.get(it.parentId);while(p){if(p.lock)return p;p=items.get(p.parentId)}return null};
 const accessible=id=>chain(id).every(f=>!f.lock||keys.has(f.id));
 const pathText=it=>['Início',...chain(it.parentId).map(f=>f.name)].join(' › ');
-async function saveMeta(it){items.set(it.id,it);await dbPut('items',it)}
+async function saveMeta(it){items.set(it.id,it);await dbPut('items',it);syncSoon()}
+let syncT;function syncSoon(){clearTimeout(syncT);syncT=setTimeout(syncReminders,800)}
 
 /* ---------- criptografia (AES-GCM 256 + PBKDF2) ---------- */
 const enc=new TextEncoder();
@@ -339,7 +347,7 @@ function render(){
   thumbs.forEach(u=>URL.revokeObjectURL(u));thumbs=[];
   if(!list.length){L.className='';L.innerHTML=query?`<div class="empty"><h2>Nada encontrado</h2><p>Nenhum nome contém “${esc(query)}”. Pastas bloqueadas não entram na busca.</p></div>`:
     `<div class="empty"><svg class="big" viewBox="0 0 64 52"><use href="#i-folder"/></svg><h2>Pasta vazia</h2><p>Crie pastas, escreva uma nota ou traga arquivos de Downloads, Documentos, WhatsApp e outras pastas do celular.</p><div class="row"><button class="btn" data-do="folder">${ic('folder')}Nova pasta</button><button class="btn" data-do="note">${ic('note')}Nova nota</button><button class="btn" data-do="form">${ic('user')}Nova ficha</button><button class="btn pri" data-do="import">${ic('up')}Importar do celular</button></div></div>`;return}
-  L.innerHTML=list.map(i=>`<div class="card" data-id="${i.id}" role="button" tabindex="0"><div class="ico">${iconFor(i)}</div><div class="tx"><div class="nm">${esc(i.name)}</div><div class="meta">${esc(metaFor(i))}</div>${query?`<div class="meta">${esc(pathText(i))}</div>`:''}</div><button class="kb" data-menu="${i.id}" aria-label="Opções de ${esc(i.name)}">${ic('more')}</button></div>`).join('');
+  L.innerHTML=list.map(i=>`<div class="card" data-id="${i.id}" role="button" tabindex="0"><div class="ico">${iconFor(i)}${i.rem&&remNext(i.rem,Date.now())>0?`<span class="bell">${ic('bell')}</span>`:''}</div><div class="tx"><div class="nm">${esc(i.name)}</div><div class="meta">${esc(metaFor(i))}</div>${query?`<div class="meta">${esc(pathText(i))}</div>`:''}</div><button class="kb" data-menu="${i.id}" aria-label="Opções de ${esc(i.name)}">${ic('more')}</button></div>`).join('');
   const tok=++renderTok;
   (async()=>{for(const i of list.filter(i=>i.kind==='file'&&/^image\/(jpeg|png|gif|webp|svg)/.test(i.mime)&&i.size<15e6).slice(0,60)){if(tok!==renderTok)return;
     try{const b=await readContent(i),u=URL.createObjectURL(b);if(tok!==renderTok){URL.revokeObjectURL(u);return}thumbs.push(u);const s=L.querySelector(`[data-th="${i.id}"]`);if(s){const img=new Image();img.alt='';img.src=u;s.parentNode.querySelector('.ext')?.remove();s.replaceWith(img)}}catch{}}})()}
@@ -375,7 +383,7 @@ function lockAll(){keys.clear();if(cur&&!accessible(cur)){let c=null;for(const x
 async function del(it){if(it.kind==='folder')for(const f of[it,...desc(it.id).map(i=>items.get(i))])if(f.kind==='folder'&&f.lock&&!keys.has(f.id)&&!await unlockFolder(f))return;
   const n=it.kind==='folder'?desc(it.id).length:0;
   if(!await confirmBox(`Excluir “${it.name}”?`,n?`A pasta e os ${n} itens dentro dela serão apagados deste aparelho. Isso não pode ser desfeito.`:'O item será apagado deste aparelho. Isso não pode ser desfeito.','Excluir',1))return;
-  for(const id of[it.id,...desc(it.id)]){await dbDel('items',id);await dbDel('data',id);items.delete(id)}render();toast('Excluído')}
+  for(const id of[it.id,...desc(it.id)]){await dbDel('items',id);await dbDel('data',id);items.delete(id)}syncSoon();render();toast('Excluído')}
 async function pickFolder(title,exclude){const ex=exclude?new Set([exclude,...desc(exclude)]):new Set();
   const row=(f,d)=>{const off=f&&f.lock&&!keys.has(f.id);return `<label class="${off?'off':''}" style="padding-left:${8+d*18}px"><input type="radio" name="dest" value="${f?f.id:''}" ${off?'disabled':''}><svg class="f" viewBox="0 0 64 52"><use href="#i-folder"/></svg>${f?esc(f.name):'Início'}${f&&f.lock?ic(off?'lock':'unlock','sm'):''}</label>`+(off?'':sorted(kids(f?f.id:null).filter(k=>k.kind==='folder'&&!ex.has(k.id))).map(k=>row(k,d+1)).join(''))};
   const r=await modal({title,body:`<p>Pastas bloqueadas precisam ser abertas antes.</p><div class="tree">${row(null,0)}</div>`,actions:[{id:'ok',label:'Mover aqui',primary:1}],validate:v=>v.dest===undefined?'Escolha uma pasta.':null});
@@ -389,10 +397,11 @@ async function itemMenu(id){const it=items.get(id);if(!it)return;const o=[{id:'o
   if(it.kind==='file')o.push({id:'dl',label:'Baixar no celular',icon:'dl'},{id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'});
   if(it.kind==='note'||it.kind==='form')o.push({id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'},{id:'share',label:'Compartilhar com outro app',icon:'move'});
   if(it.kind==='folder'){if(it.lock){if(keys.has(it.id))o.push({id:'lockNow',label:'Bloquear agora',icon:'lock'});o.push({id:'chg',label:'Alterar senha',icon:'lock'},{id:'rmpw',label:'Remover senha',icon:'unlock'})}else o.push({id:'setpw',label:'Proteger com senha',icon:'lock'});o.push({id:'org',label:'Organizar arquivos por tipo',icon:'sort'})}
+  if(it.kind!=='folder')o.push({id:'rem',label:it.rem?'Editar lembrete':'Criar lembrete',icon:'bell',note:it.rem?remDesc(it.rem):''});
   o.push({id:'ren',label:'Renomear',icon:'edit'},{id:'mv',label:'Mover para…',icon:'move'},{id:'del',label:'Excluir',icon:'trash',danger:1});
   const a=await menu(it.name,o);if(!a)return;
   if(it.kind==='folder'&&it.lock&&!keys.has(it.id)&&['ren','mv','org'].includes(a)&&!await unlockFolder(it))return;
-  ({open:()=>openItem(id),dl:()=>downloadItem(it),wa:()=>it.kind==='note'?waNote(it):it.kind==='form'?waForm(it):waFile(it),share:()=>shareItem(it),lockNow:()=>lockNow(it),chg:()=>changePassword(it),rmpw:()=>removePassword(it),setpw:()=>setPassword(it),org:()=>organize(it.id),ren:()=>rename(it),mv:()=>move(it),del:()=>del(it)})[a]()}
+  ({open:()=>openItem(id),dl:()=>downloadItem(it),wa:()=>it.kind==='note'?waNote(it):it.kind==='form'?waForm(it):waFile(it),share:()=>shareItem(it),rem:()=>remDialog(it),lockNow:()=>lockNow(it),chg:()=>changePassword(it),rmpw:()=>removePassword(it),setpw:()=>setPassword(it),org:()=>organize(it.id),ren:()=>rename(it),mv:()=>move(it),del:()=>del(it)})[a]()}
 async function downloadItem(it){try{await saveFile(it.name,await readContent(it))}catch(e){toast(e.message)}}
 async function waFile(it){
   if(NATIVE){try{const r=await nativeSend(await readContent(it),it.name,'whatsapp');toast(r.startsWith('ok:')?'Abrindo o WhatsApp…':r.replace(/^erro:/,''))}catch(e){toast(e.message)}return}
@@ -432,10 +441,10 @@ $('#pickBk').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
 async function storageInfo(){let u=0,q=0;try{const e=await navigator.storage.estimate();u=e.usage||0;q=e.quota||0}catch{}let pers=false;try{pers=await navigator.storage.persisted()}catch{}
   const nF=[...items.values()].filter(i=>i.kind==='file').length,nN=[...items.values()].filter(i=>i.kind==='note').length,nD=[...items.values()].filter(i=>i.kind==='folder').length;
   await modal({title:'Armazenamento',cancel:'Fechar',actions:[],body:`<p>${nD} pastas · ${nF} arquivos · ${nN} notas</p>${q?`<div class="meter"><b style="width:${Math.max(1,Math.min(100,u/q*100)).toFixed(1)}%"></b></div><p>${fmtSize(u)} usados de ${fmtSize(q)} disponíveis para este app.</p>`:''}<p>${idb?(pers?'Os dados estão marcados como permanentes neste navegador.':'Os dados ficam neste navegador. Faça backups de vez em quando.'):'Atenção: este navegador não permitiu salvar dados. O que você criar some ao fechar.'}</p>`})}
-function help(){modal({title:'Como funciona',cancel:'Fechar',actions:[],body:`<ul class="help">${NATIVE?'<li><b>Pastas do celular:</b> em Novo › Abrir pastas do celular você navega por Downloads, Documentos, WhatsApp, Câmera e todo o armazenamento. Dá para importar um arquivo, uma pasta inteira, abrir com outro app ou enviar pelo WhatsApp.</li>':''}<li><b>Escolher arquivos:</b> toque em Novo › Escolher arquivos. Abre o seletor do próprio celular, onde você entra em Downloads, Documentos, WhatsApp, Drive e outras pastas e escolhe o que trazer. Uma cópia fica guardada aqui.</li><li><b>Organização automática:</b> ao importar, cada arquivo vai para uma pasta do seu tipo (Imagens, PDFs, Documentos…). Desligue no menu se preferir.</li><li><b>Pastas com senha:</b> o conteúdo de arquivos e notas é criptografado (AES-256) com a sua senha. Os nomes continuam visíveis só para quem abre a pasta. Sem a senha, não há como recuperar.</li><li><b>Bloqueio automático:</b> se você sair do app por mais de 2 minutos, as pastas protegidas se fecham.</li><li><b>Fichas:</b> em Novo › Nova ficha você cadastra nome, endereço, telefone e observações. Cada ficha é salva separada. Use Salvar, ou Salvar e nova para cadastrar várias pessoas seguidas. Em Mais: enviar pelo WhatsApp, compartilhar com outro app ou salvar como arquivo.</li><li><b>Editor:</b> salva sozinho enquanto você escreve. Exporte em .txt, .html ou .md${NATIVE?' (vai para Download/Organizador)':''}, ou envie o texto pelo WhatsApp com negrito e itálico.</li>${NATIVE?'<li><b>WhatsApp:</b> arquivos e notas vão direto para o WhatsApp, já anexados.</li>':''}<li><b>Onde ficam os dados:</b> só neste aparelho e neste navegador. Use Fazer backup para guardar uma cópia.</li></ul>`})}
+function help(){modal({title:'Como funciona',cancel:'Fechar',actions:[],body:`<ul class="help">${NATIVE?'<li><b>Pastas do celular:</b> em Novo › Abrir pastas do celular você navega por Downloads, Documentos, WhatsApp, Câmera e todo o armazenamento. Dá para importar um arquivo, uma pasta inteira, abrir com outro app ou enviar pelo WhatsApp.</li>':''}<li><b>Escolher arquivos:</b> toque em Novo › Escolher arquivos. Abre o seletor do próprio celular, onde você entra em Downloads, Documentos, WhatsApp, Drive e outras pastas e escolhe o que trazer. Uma cópia fica guardada aqui.</li><li><b>Organização automática:</b> ao importar, cada arquivo vai para uma pasta do seu tipo (Imagens, PDFs, Documentos…). Desligue no menu se preferir.</li><li><b>Pastas com senha:</b> o conteúdo de arquivos e notas é criptografado (AES-256) com a sua senha. Os nomes continuam visíveis só para quem abre a pasta. Sem a senha, não há como recuperar.</li><li><b>Bloqueio automático:</b> se você sair do app por mais de 2 minutos, as pastas protegidas se fecham.</li><li><b>Fichas:</b> em Novo › Nova ficha você cadastra nome, endereço, telefone e observações. Cada ficha é salva separada. Use Salvar, ou Salvar e nova para cadastrar várias pessoas seguidas. Em Mais: enviar pelo WhatsApp, compartilhar com outro app ou salvar como arquivo.</li><li><b>Lembretes:</b> toque no sininho de uma nota ou ficha e escolha data, hora e se repete todo dia, a cada alguns dias, em dias da semana, todo mês ou todo ano. O celular toca e mostra a notificação mesmo com o app fechado. Em Menu › Lembretes você vê todos, testa o som e confere as permissões.</li><li><b>Editor:</b> salva sozinho enquanto você escreve. Exporte em .txt, .html ou .md${NATIVE?' (vai para Download/Organizador)':''}, ou envie o texto pelo WhatsApp com negrito e itálico.</li>${NATIVE?'<li><b>WhatsApp:</b> arquivos e notas vão direto para o WhatsApp, já anexados.</li>':''}<li><b>Onde ficam os dados:</b> só neste aparelho e neste navegador. Use Fazer backup para guardar uma cópia.</li></ul>`})}
 const pickDirOrPhone=()=>NATIVE?openPhone():$('#pickDir').click();
-async function mainMenu(){const a=await menu('Menu',[...(NATIVE?[{id:'phone',label:'Pastas do celular',icon:'folder',note:'Downloads, WhatsApp…'}]:[]),{id:'imp',label:'Importar arquivos do celular',icon:'up'},{id:'impd',label:'Importar uma pasta inteira',icon:'folder'},{id:'org',label:'Organizar esta pasta por tipo',icon:'sort'},{id:'smart',label:'Organizar ao importar',icon:'box',note:smart?'Ligado':'Desligado'},{id:'auto',label:'Bloquear ao sair do app',icon:'lock',note:autolock?'Ligado':'Desligado'},{id:'lockall',label:'Bloquear todas as pastas',icon:'lock'},{id:'bk',label:'Fazer backup',icon:'save'},{id:'rs',label:'Restaurar backup',icon:'restore'},{id:'st',label:'Armazenamento',icon:'disk'},{id:'help',label:'Como funciona',icon:'info'}]);
-  ({phone:()=>openPhone(),imp:()=>$('#pick').click(),impd:pickDirOrPhone,org:()=>organize(cur),smart:()=>{smart=!smart;setPref('smart',smart);toast(smart?'Organização automática ligada':'Organização automática desligada')},auto:()=>{autolock=!autolock;setPref('autolock',autolock);toast(autolock?'Bloqueio ao sair ligado':'Bloqueio ao sair desligado')},lockall:()=>{lockAll();toast('Todas as pastas protegidas foram bloqueadas')},bk:backup,rs:()=>$('#pickBk').click(),st:storageInfo,help})[a]?.()}
+async function mainMenu(){const a=await menu('Menu',[...(NATIVE?[{id:'phone',label:'Pastas do celular',icon:'folder',note:'Downloads, WhatsApp…'}]:[]),{id:'imp',label:'Importar arquivos do celular',icon:'up'},{id:'impd',label:'Importar uma pasta inteira',icon:'folder'},{id:'org',label:'Organizar esta pasta por tipo',icon:'sort'},{id:'smart',label:'Organizar ao importar',icon:'box',note:smart?'Ligado':'Desligado'},{id:'auto',label:'Bloquear ao sair do app',icon:'lock',note:autolock?'Ligado':'Desligado'},{id:'rems',label:'Lembretes',icon:'bell'},{id:'lockall',label:'Bloquear todas as pastas',icon:'lock'},{id:'bk',label:'Fazer backup',icon:'save'},{id:'rs',label:'Restaurar backup',icon:'restore'},{id:'st',label:'Armazenamento',icon:'disk'},{id:'help',label:'Como funciona',icon:'info'}]);
+  ({phone:()=>openPhone(),imp:()=>$('#pick').click(),impd:pickDirOrPhone,org:()=>organize(cur),smart:()=>{smart=!smart;setPref('smart',smart);toast(smart?'Organização automática ligada':'Organização automática desligada')},auto:()=>{autolock=!autolock;setPref('autolock',autolock);toast(autolock?'Bloqueio ao sair ligado':'Bloqueio ao sair desligado')},rems:remList,lockall:()=>{lockAll();toast('Todas as pastas protegidas foram bloqueadas')},bk:backup,rs:()=>$('#pickBk').click(),st:storageInfo,help})[a]?.()}
 async function fabMenu(){const a=await menu('Criar ou importar',[{id:'f',label:'Nova pasta',icon:'folder'},{id:'fp',label:'Nova pasta com senha',icon:'lock'},{id:'n',label:'Nova nota no editor',icon:'note'},{id:'c',label:'Nova ficha',icon:'user',note:'Nome, endereço, telefone'},...(NATIVE?[{id:'p',label:'Abrir pastas do celular',icon:'folder',note:'Downloads, Documentos…'}]:[]),{id:'i',label:'Escolher arquivos do celular',icon:'up'},{id:'d',label:'Importar uma pasta inteira',icon:'folder'}]);
   ({f:()=>newFolder(false),fp:()=>newFolder(true),n:()=>openEditor(null),c:()=>openForm(null),p:()=>openPhone(),i:()=>$('#pick').click(),d:pickDirOrPhone})[a]?.()}
 
@@ -530,7 +539,7 @@ async function saveNote(){clearTimeout(edTimer);if(!edOpen)return;const title=$(
   edItem.updated=Date.now();edItem.size=html.length;
   try{await writeContent(edItem,new Blob([html],{type:'text/html'}));await saveMeta(edItem);status('Salvo')}catch(e){status('Não salvou: '+e.message)}}
 async function openEditor(it,preset){edItem=it||null;edParent=it?it.parentId:cur;edOpen=true;$('#edTitle').value=it?it.name:(preset?.title||'');doc.innerHTML=preset?.html||'';savedRange=null;$('#fbar').classList.remove('on');
-  $('#ed').classList.add('on');status(it?'Carregando…':'');counts();
+  $('#ed').classList.add('on');status(it?'Carregando…':'');counts();bellState();
   if(it){try{doc.innerHTML=sanitize(await (await readContent(it)).text());status('Salvo')}catch(e){status(e.message)}counts()}else{if(preset)changed();doc.focus()}}
 async function closeEditor(skip){if(!skip)await saveNote();edOpen=false;edItem=null;$('#ed').classList.remove('on');render()}
 $('#edBack').onclick=()=>closeEditor();
@@ -577,7 +586,7 @@ function fmLinks(){const f=fmF(),intl=f.telefone.startsWith('+'),d=f.telefone.re
 async function openForm(it,parent){fmItem=it||null;fmParent=it?it.parentId:(parent!==undefined?parent:cur);fmOpen=true;$('#fmForm').reset();$('#fm').classList.add('on');$('#fmSt').textContent='';$('#fm .pg').scrollTop=0;
   $('#fmTitle').value=it?it.name:'Nova ficha';$('#fmInfo').textContent=it?'Criada em '+fmtDate(it.created):'';
   if(it){try{const d=JSON.parse(await (await readContent(it)).text());$('#fNome').value=d.nome||'';$('#fEnd').value=d.endereco||'';$('#fTel').value=d.telefone||'';$('#fObs').value=d.obs||'';$('#fmSt').textContent='Salvo'}catch(e){$('#fmSt').textContent=e.message}}
-  fmLinks();if(!it)setTimeout(()=>$('#fNome').focus(),60)}
+  fmLinks();bellState();if(!it)setTimeout(()=>$('#fNome').focus(),60)}
 async function saveForm(){clearTimeout(fmTimer);if(!fmOpen)return;const f=fmF();
   if(!f.nome){if(fmItem||f.endereco||f.telefone||f.obs)$('#fmSt').textContent='Digite o nome para salvar';return false}
   if(!fmItem){fmItem={id:uid(),kind:'form',parentId:fmParent,name:uniqueName(fmParent,f.nome),mime:'application/json',created:Date.now()};items.set(fmItem.id,fmItem)}
@@ -609,6 +618,69 @@ $('#fmMore').onclick=async()=>{const f=fmF();
   if(a==='copy'){try{await navigator.clipboard.writeText(fmText(f).replace(/\*/g,''));toast('Ficha copiada')}catch{toast('Não foi possível copiar aqui')}}
   if(a==='del'){const it=fmItem;await del(it);if(!items.has(it.id))closeForm(true)}};
 
+/* ---------- lembretes ---------- */
+const DOW=['dom','seg','ter','qua','qui','sex','sáb'];
+const pad2=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`,hmOf=d=>`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+function remNext(r,after){if(!r||!r.start)return -1;const ev=Math.max(1,r.every||1),days=r.days||[],b=new Date(r.start);
+  const at=(f,n)=>{const d=new Date(r.start);if(f==='d')d.setDate(d.getDate()+n);else if(f==='w')d.setDate(d.getDate()+7*n);
+    else if(f==='m'){const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}
+    else if(f==='y'){const m=d.getMonth();d.setFullYear(d.getFullYear()+n);if(d.getMonth()!==m)d.setDate(0)}return d.getTime()};
+  const nd=t=>{const d=new Date(t);do d.setDate(d.getDate()+1);while(!days.includes(d.getDay()+1));return d.getTime()};
+  let t=r.start;if(r.rule==='weekly'&&days.length&&!days.includes(b.getDay()+1))t=nd(t);
+  for(let k=0;k<200000;){if(r.count>0&&k>=r.count)return -1;if(r.until>0&&t>r.until)return -1;if(t>after)return t;k++;
+    if(r.rule==='daily')t=at('d',k*ev);else if(r.rule==='weekly')t=days.length?nd(t):at('w',k*ev);else if(r.rule==='monthly')t=at('m',k*ev);else if(r.rule==='yearly')t=at('y',k*ev);else return -1}
+  return -1}
+function remDesc(r){const d=new Date(r.start);const s={once:'Uma vez, '+d.toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}),daily:(r.every>1?`A cada ${r.every} dias`:'Todo dia'),weekly:(r.days&&r.days.length?(r.days.length===7?'Todo dia':'Toda '+r.days.map(x=>DOW[x-1]).join(', ')):'Toda semana'),monthly:`Todo mês, dia ${d.getDate()}`,yearly:`Todo ano, ${d.toLocaleDateString('pt-BR',{day:'numeric',month:'long'})}`}[r.rule]||'';
+  return `${s} às ${hmOf(d)}${r.count>0?` · ${r.count} vez${r.count>1?'es':''}`:''}${r.until>0?' · até '+new Date(r.until).toLocaleDateString('pt-BR'):''}`}
+const fmtWhen=t=>new Date(t).toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+function remPayload(it){const L=lockOf(it),r=it.rem;return{id:it.id,title:L?'Lembrete':it.name,text:r.msg||(L?'Item de uma pasta protegida. Toque para abrir.':(it.kind==='form'?'Ficha':'Nota')+' — toque para abrir'),start:r.start,rule:r.rule,every:r.every||1,days:r.days||[],until:r.until||0,count:r.count||0}}
+function syncReminders(){if(!NATIVE||!Android.syncReminders)return;try{Android.syncReminders(JSON.stringify([...items.values()].filter(i=>i.rem).map(remPayload)))}catch{}}
+function bellState(){$('#edBell').classList.toggle('on',!!(edItem&&edItem.rem));$('#fmBell').classList.toggle('on',!!(fmItem&&fmItem.rem))}
+async function remDialog(it){const r=it.rem||{};const d0=r.start?new Date(r.start):new Date(Date.now()+3600e3);if(!r.start)d0.setMinutes(0,0,0);
+  const rule=r.rule==='daily'&&r.every>1?'interval':(r.rule||'once'),days=r.days&&r.days.length?r.days:[d0.getDay()+1],end=r.count>0?'count':r.until>0?'date':'never';
+  const opt=(v,l)=>`<option value="${v}" ${rule===v?'selected':''}>${l}</option>`;
+  const res=await modal({title:(it.rem?'Editar lembrete — ':'Lembrete — ')+it.name,
+    body:`<div class="two"><div><label class="f" for="rD">Data</label><input type="date" id="rD" name="date" value="${ymd(d0)}"></div><div><label class="f" for="rT">Hora</label><input type="time" id="rT" name="time" value="${hmOf(d0)}"></div></div>
+      <label class="f" for="rRule">Repetir</label><select id="rRule" name="rule">${opt('once','Não repetir')}${opt('daily','Todo dia')}${opt('interval','A cada alguns dias')}${opt('weekly','Em dias da semana')}${opt('monthly','Todo mês')}${opt('yearly','Todo ano')}</select>
+      <div id="rEvery"><label class="f" for="rEv">A cada quantos dias?</label><input type="number" id="rEv" name="every" min="2" max="365" value="${r.every>1?r.every:2}"></div>
+      <div id="rDays"><label class="f">Em quais dias?</label><div class="days">${DOW.map((n,i)=>`<label><input type="checkbox" name="d${i+1}" ${days.includes(i+1)?'checked':''}><span>${n}</span></label>`).join('')}</div></div>
+      <div id="rEndBox"><label class="f" for="rEnd">Até quando?</label><select id="rEnd" name="end"><option value="never" ${end==='never'?'selected':''}>Para sempre</option><option value="date" ${end==='date'?'selected':''}>Até uma data</option><option value="count" ${end==='count'?'selected':''}>Um número de vezes</option></select>
+        <div id="rEndDate"><label class="f" for="rU">Última data</label><input type="date" id="rU" name="until" value="${r.until>0?ymd(new Date(r.until)):''}"></div>
+        <div id="rEndCount"><label class="f" for="rC">Quantas vezes?</label><input type="number" id="rC" name="count" min="1" max="9999" value="${r.count>0?r.count:10}"></div></div>
+      <label class="f" for="rMsg">Mensagem da notificação (opcional)</label><input type="text" id="rMsg" name="msg" maxlength="140" value="${esc(r.msg||'')}" placeholder="Ex.: Ligar para a Maria">
+      ${NATIVE?'':'<p>Atenção: os lembretes só tocam no app Android.</p>'}`,
+    actions:[...(it.rem?[{id:'rm',label:'Remover lembrete',danger:1}]:[]),{id:'ok',label:'Salvar lembrete',primary:1}],
+    onMount:f=>{const upd=()=>{const ru=f.querySelector('#rRule').value,en=f.querySelector('#rEnd').value;f.querySelector('#rEvery').hidden=ru!=='interval';f.querySelector('#rDays').hidden=ru!=='weekly';f.querySelector('#rEndBox').hidden=ru==='once';f.querySelector('#rEndDate').hidden=en!=='date';f.querySelector('#rEndCount').hidden=en!=='count'};f.addEventListener('change',upd);upd()},
+    validate:(v,a)=>{if(a==='rm')return null;if(!v.date||!v.time)return'Escolha a data e a hora.';const nr=remFrom(v);
+      if(v.rule==='weekly'&&!nr.days.length)return'Marque pelo menos um dia da semana.';if(nr.until&&nr.until<nr.start)return'A última data precisa ser depois do início.';
+      if(remNext(nr,Date.now())<0)return v.rule==='once'?'Escolha um horário no futuro.':'Com essas datas o lembrete não tocaria nenhuma vez.';return null}});
+  if(!res)return;
+  if(res.action==='rm'){delete it.rem;await saveMeta(it);if(NATIVE&&Android.cancelReminder)Android.cancelReminder(it.id);bellState();render();toast('Lembrete removido');return}
+  it.rem=remFrom(res.values);await saveMeta(it);bellState();render();
+  let nx=remNext(it.rem,Date.now());if(NATIVE&&Android.setReminder){const t=Android.setReminder(JSON.stringify(remPayload(it)));if(t>0)nx=t}
+  toast('Lembrete marcado. Próximo: '+fmtWhen(nx),4000);if(NATIVE)setTimeout(remPermCheck,600)}
+function remFrom(v){const start=new Date(`${v.date}T${v.time}`).getTime(),rule=v.rule==='interval'?'daily':v.rule;
+  const days=v.rule==='weekly'?[1,2,3,4,5,6,7].filter(n=>v['d'+n]):[];
+  return{start,rule,every:v.rule==='interval'?Math.min(365,Math.max(2,+v.every||2)):1,days,until:v.rule!=='once'&&v.end==='date'&&v.until?new Date(`${v.until}T23:59:59`).getTime():0,count:v.rule!=='once'&&v.end==='count'?Math.max(1,+v.count||1):0,msg:(v.msg||'').trim()}}
+async function remPermCheck(){if(!NATIVE||!Android.notifStatus)return;let st;try{st=JSON.parse(Android.notifStatus())}catch{return}
+  if(!st.notif){const ok=await confirmBox('Permitir notificações?','Para o lembrete tocar e aparecer na tela, o Android precisa que você permita as notificações do Organizador.','Permitir');if(ok)Android.requestNotifications();return}
+  if(!st.exact){const ok=await confirmBox('Tocar na hora certa?','Para o lembrete tocar no minuto exato, ative “Alarmes e lembretes” para o Organizador.','Abrir ajuste');if(ok)Android.openExactAlarmSettings();return}
+  if(!st.battery&&!pref('batAsked',false)){setPref('batAsked',true);const ok=await confirmBox('Evitar atrasos no Samsung','O Samsung pode “adormecer” o app e atrasar o aviso. Permita que o Organizador funcione em segundo plano (sem restrição de bateria).','Permitir');if(ok)Android.openBatterySettings()}}
+async function remList(){let st=null;try{st=NATIVE&&Android.notifStatus?JSON.parse(Android.notifStatus()):null}catch{}
+  const now=Date.now(),list=[...items.values()].filter(i=>i.rem).map(i=>({i,n:remNext(i.rem,now)})).sort((a,b)=>((a.n<0)-(b.n<0))||a.n-b.n);
+  const row=x=>{const hidden=x.i.parentId!=null&&!accessible(x.i.parentId);return `<button type="button" class="opt" data-a="open:${x.i.id}">${ic('bell')}<span style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(hidden?'Item de pasta protegida':x.i.name)}</b><span class="meta" style="display:block">${esc(remDesc(x.i.rem))}</span><span class="meta" style="display:block;color:${x.n>0?'var(--acc)':'var(--mute)'}">${x.n>0?'Próximo: '+esc(fmtWhen(x.n)):'Encerrado'}</span></span></button>`};
+  const pr=(ok,label,id)=>`<div class="pr">${ic(ok?'check':'info')} ${label}${ok?'<span class="ok">Ativado</span>':`<button type="button" class="btn" data-a="${id}">Ativar</button>`}</div>`;
+  const perm=st?`<div class="perm">${pr(st.notif,'Notificações','pnotif')}${pr(st.exact,'Tocar na hora exata','pexact')}${pr(st.battery,'Sem atraso pela bateria','pbat')}</div><div class="acts" style="justify-content:flex-start;margin:0 0 14px"><button type="button" class="btn" data-a="test">${ic('bell')}Testar som</button><button type="button" class="btn" data-a="sound">Escolher som</button></div>`:'<p>Os lembretes tocam no app Android.</p>';
+  const a=await modal({title:'Lembretes',cancel:'Fechar',actions:[],body:perm+(list.length?list.map(row).join(''):'<p>Nenhum lembrete ainda. Abra uma nota ou ficha e toque no sininho no alto da tela.</p>')});
+  if(!a)return;const id=a.action;if(id.startsWith('open:')){window.__openItem(id.slice(5));return}
+  ({pnotif:()=>Android.requestNotifications(),pexact:()=>Android.openExactAlarmSettings(),pbat:()=>Android.openBatterySettings(),sound:()=>Android.openSoundSettings(),test:()=>{Android.testNotification();toast('Notificação de teste enviada. Ela deve tocar agora.')}})[id]?.()}
+window.__openItem=async id=>{const it=items.get(id);if(!it)return;while(document.querySelector('.ov'))document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+  if($('#ph').classList.contains('on'))closePhone();if(vwItem)closeViewer();if(edOpen)await closeEditor();if(fmOpen)await closeForm();
+  await enter(it.parentId??null);if(it.parentId==null||accessible(it.parentId))openItem(id)};
+$('#edBell').onclick=async()=>{if(!edItem)await saveNote();if(!edItem){toast('Escreva algo na nota antes de criar o lembrete');return}remDialog(edItem)};
+$('#fmBell').onclick=async()=>{if(!fmItem&&!await saveForm()){toast('Preencha o nome antes de criar o lembrete');$('#fNome').focus();return}remDialog(fmItem)};
+
 /* ---------- visualizador ---------- */
 let vwItem=null,vwUrl=null;
 async function openViewer(it){vwItem=it;$('#vTitle').value=it.name;$('#vMeta').textContent=`${fmtSize(it.size||0)} · ${fmtDate(it.updated||it.created)}`;$('#vBody').innerHTML='<p class="vinfo">Abrindo…</p>';$('#vw').classList.add('on');$('#vEdit').hidden=!isText(it);
@@ -627,7 +699,7 @@ $('#vEdit').onclick=async()=>{const it=vwItem,t=await (await readContent(it)).te
 
 /* ---------- ligações da interface ---------- */
 $('#back').innerHTML=ic('back');$('#sBtn').innerHTML=ic('search');$('#sIco').innerHTML=ic('search','sm');$('#mBtn').innerHTML=ic('more');$('#fab').innerHTML=ic('plus')+'Novo';
-$('#edBack').innerHTML=ic('back');$('#fmBack').innerHTML=ic('back');$('#fCall').innerHTML='Ligar';$('#fmMore').innerHTML=ic('more')+'Mais';$('#fmNew').textContent='Salvar e nova';$('#fmSave').innerHTML=ic('check')+'Salvar';$('#fWaChat').innerHTML=ic('wa')+'Conversar no WhatsApp';$('#phBack').innerHTML=ic('back');$('#vBack').innerHTML=ic('back');$('#vMore').innerHTML=ic('more');
+$('#edBack').innerHTML=ic('back');$('#edBell').innerHTML=ic('bell');$('#fmBell').innerHTML=ic('bell');$('#fmBack').innerHTML=ic('back');$('#fCall').innerHTML='Ligar';$('#fmMore').innerHTML=ic('more')+'Mais';$('#fmNew').textContent='Salvar e nova';$('#fmSave').innerHTML=ic('check')+'Salvar';$('#fWaChat').innerHTML=ic('wa')+'Conversar no WhatsApp';$('#phBack').innerHTML=ic('back');$('#vBack').innerHTML=ic('back');$('#vMore').innerHTML=ic('more');
 $('#edCopy').innerHTML=ic('copy')+'Copiar';$('#edExp').innerHTML=ic('dl')+'Exportar';$('#edWa').innerHTML=ic('wa')+'WhatsApp';$('#vDl').innerHTML=ic('dl')+'Baixar';$('#vWa').innerHTML=ic('wa')+'WhatsApp';$('#vEdit').innerHTML=ic('edit')+'Abrir no editor';
 const setV=()=>{$('#vBtn').innerHTML=ic(view==='grid'?'list':'grid');$('#vBtn').setAttribute('aria-label',view==='grid'?'Ver em lista':'Ver em grade')};setV();
 $('#sort').value=sort;$('#sort').onchange=e=>{sort=e.target.value;setPref('sort',sort);render()};
@@ -658,7 +730,8 @@ async function seed(){const now=Date.now(),mk=(name,parentId,extra={})=>{const i
 (async()=>{try{idb=await openDB()}catch{idb=null;toast('Este navegador não permite salvar dados — tudo será perdido ao fechar.',6000)}
   try{for(const it of await dbAll('items'))items.set(it.id,it)}catch{}
   if(!items.size&&!pref('seeded',false))try{await seed()}catch{}
-  render();setTimeout(getDL,1500)})();
+  render();setTimeout(getDL,1500);
+  if(NATIVE){syncReminders();try{const o=Android.takePendingOpen&&Android.takePendingOpen();if(o)window.__openItem(o)}catch{}}})();
 }
 </script>
 </body>
