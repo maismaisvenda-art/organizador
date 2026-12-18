@@ -159,7 +159,7 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 <section class="ed vw" id="vw" aria-label="Visualizar arquivo">
   <div class="edTop"><button class="ibtn" id="vBack" aria-label="Fechar"></button><input id="vTitle" readonly aria-label="Nome do arquivo"><button class="ibtn" id="vMore" aria-label="Opções"></button></div>
   <div class="pg"><div class="vbody" id="vBody"></div></div>
-  <div class="edFoot"><span class="st" id="vMeta"></span><button class="btn" id="vEdit" hidden></button><button class="btn" id="vDl"></button><button class="btn wa" id="vWa"></button></div>
+  <div class="edFoot"><span class="st" id="vMeta"></span><button class="btn" id="vEdit" hidden></button><button class="btn pri" id="vOpen" hidden></button><button class="btn" id="vDl"></button><button class="btn wa" id="vWa"></button></div>
 </section>
 
 <style>
@@ -170,7 +170,7 @@ main{flex:1;overflow-y:auto;padding:12px max(3vw,10px) 120px}
 .fcard input{height:50px}.fcard textarea{resize:vertical}
 .qa{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.qa .btn{min-height:40px;font-size:14px;padding:0 12px}
 .qa a[aria-disabled=true]{opacity:.4;pointer-events:none}
-#fm .edFoot .btn{white-space:nowrap;padding:0 12px}
+#fm .edFoot .btn,#vw .edFoot .btn{white-space:nowrap;padding:0 12px}
 </style>
 <section class="ed" id="fm" aria-label="Ficha">
   <div class="edTop"><button class="ibtn" id="fmBack" aria-label="Fechar ficha"></button><input id="fmTitle" readonly aria-label="Ficha"><span class="st" id="fmSt"></span><button class="ibtn" id="fmBell" aria-label="Lembrete"></button></div>
@@ -394,14 +394,16 @@ async function move(it){const d=await pickFolder(`Mover “${it.name}” para…
 async function organize(fid){if(fid&&!accessible(fid))return;const loose=kids(fid).filter(i=>i.kind==='file');if(!loose.length){toast('Não há arquivos soltos para organizar nesta pasta.');return}
   toast('Organizando…',0);for(const it of loose){const d=await folderNamed(fid,catOf(it.name,it.mime)[0]);await moveItem(it,d.id)}toast(`${loose.length} arquivo${loose.length>1?'s':''} organizado${loose.length>1?'s':''} por tipo`);render()}
 async function itemMenu(id){const it=items.get(id);if(!it)return;const o=[{id:'open',label:'Abrir',icon:it.kind==='folder'?'folder':'note'}];
+  if(it.kind==='file'&&NATIVE)o.push({id:'ext',label:'Abrir com app do celular',icon:'note',note:'PDF, Word, Excel…'});
   if(it.kind==='file')o.push({id:'dl',label:'Baixar no celular',icon:'dl'},{id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'});
   if(it.kind==='note'||it.kind==='form')o.push({id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'},{id:'share',label:'Compartilhar com outro app',icon:'move'});
+  if(it.kind==='file'&&NATIVE)o.push({id:'share',label:'Compartilhar com outro app',icon:'move',note:'Gmail, Drive…'});
   if(it.kind==='folder'){if(it.lock){if(keys.has(it.id))o.push({id:'lockNow',label:'Bloquear agora',icon:'lock'});o.push({id:'chg',label:'Alterar senha',icon:'lock'},{id:'rmpw',label:'Remover senha',icon:'unlock'})}else o.push({id:'setpw',label:'Proteger com senha',icon:'lock'});o.push({id:'org',label:'Organizar arquivos por tipo',icon:'sort'})}
   if(it.kind!=='folder')o.push({id:'rem',label:it.rem?'Editar lembrete':'Criar lembrete',icon:'bell',note:it.rem?remDesc(it.rem):''});
   o.push({id:'ren',label:'Renomear',icon:'edit'},{id:'mv',label:'Mover para…',icon:'move'},{id:'del',label:'Excluir',icon:'trash',danger:1});
   const a=await menu(it.name,o);if(!a)return;
   if(it.kind==='folder'&&it.lock&&!keys.has(it.id)&&['ren','mv','org'].includes(a)&&!await unlockFolder(it))return;
-  ({open:()=>openItem(id),dl:()=>downloadItem(it),wa:()=>it.kind==='note'?waNote(it):it.kind==='form'?waForm(it):waFile(it),share:()=>shareItem(it),rem:()=>remDialog(it),lockNow:()=>lockNow(it),chg:()=>changePassword(it),rmpw:()=>removePassword(it),setpw:()=>setPassword(it),org:()=>organize(it.id),ren:()=>rename(it),mv:()=>move(it),del:()=>del(it)})[a]()}
+  ({open:()=>openItem(id),dl:()=>downloadItem(it),wa:()=>it.kind==='note'?waNote(it):it.kind==='form'?waForm(it):waFile(it),share:()=>it.kind==='file'?shareFileAny(it):shareItem(it),ext:()=>openExternal(it),rem:()=>remDialog(it),lockNow:()=>lockNow(it),chg:()=>changePassword(it),rmpw:()=>removePassword(it),setpw:()=>setPassword(it),org:()=>organize(it.id),ren:()=>rename(it),mv:()=>move(it),del:()=>del(it)})[a]()}
 async function downloadItem(it){try{await saveFile(it.name,await readContent(it))}catch(e){toast(e.message)}}
 async function waFile(it){
   if(NATIVE){try{const r=await nativeSend(await readContent(it),it.name,'whatsapp');toast(r.startsWith('ok:')?'Abrindo o WhatsApp…':r.replace(/^erro:/,''))}catch(e){toast(e.message)}return}
@@ -710,7 +712,7 @@ async function incoming(){if(!NATIVE||!Android.takeInbox||inboxBusy)return;const
       items.set(it.id,it);await writeContent(it,b);await saveMeta(it);n++}catch(e){toast('Não foi possível salvar '+f.name,4000)}}
   if(!files.length&&box.text){const html=`<p>${linkify(box.text)}</p>`,it={id:uid(),kind:'note',parentId:dest,name:uniqueName(dest,(box.subject||'Link salvo').slice(0,80)),mime:'text/html',created:Date.now(),updated:Date.now(),size:html.length};
     items.set(it.id,it);await writeContent(it,new Blob([html],{type:'text/html'}));await saveMeta(it);n++}
-  Android.clearInbox();setPref('lastSave',dest);cur=dest;query='';render();
+  $('.toast')?.remove();Android.clearInbox();setPref('lastSave',dest);cur=dest;query='';render();
   const where=dest?items.get(dest).name:'Meus arquivos';
   const back=Android.isShareLaunch&&Android.isShareLaunch();
   const r=await modal({title:n?'Salvo!':'Nada foi salvo',body:`<p>${n} item${n===1?'':'s'} em “${esc(where)}”.</p>`,cancel:'',actions:[...(back?[{id:'back',label:'Voltar ao app anterior'}]:[]),{id:'stay',label:'Ver a pasta',primary:1}]});
@@ -719,16 +721,20 @@ window.__onInbox=()=>incoming();
 
 /* ---------- visualizador ---------- */
 let vwItem=null,vwUrl=null;
-async function openViewer(it){vwItem=it;$('#vTitle').value=it.name;$('#vMeta').textContent=`${fmtSize(it.size||0)} · ${fmtDate(it.updated||it.created)}`;$('#vBody').innerHTML='<p class="vinfo">Abrindo…</p>';$('#vw').classList.add('on');$('#vEdit').hidden=!isText(it);
+async function openViewer(it){vwItem=it;$('#vTitle').value=it.name;$('#vMeta').textContent=`${fmtSize(it.size||0)} · ${fmtDate(it.updated||it.created)}`;$('#vBody').innerHTML='<p class="vinfo">Abrindo…</p>';$('#vw').classList.add('on');$('#vEdit').hidden=!isText(it);$('#vOpen').hidden=!NATIVE;
   let b;try{b=await readContent(it)}catch(e){$('#vBody').innerHTML=`<p class="vinfo">${esc(e.message)}</p>`;return}
   if(vwUrl)URL.revokeObjectURL(vwUrl);vwUrl=URL.createObjectURL(b.type?b:new Blob([b],{type:it.mime}));const m=it.mime||'',V=$('#vBody');
   if(/^image\//.test(m))V.innerHTML=`<img src="${vwUrl}" alt="${esc(it.name)}">`;
   else if(/^video\//.test(m))V.innerHTML=`<video src="${vwUrl}" controls playsinline></video>`;
   else if(/^audio\//.test(m))V.innerHTML=`<svg class="sh" viewBox="0 0 48 60" style="width:96px;height:120px"><use href="#i-file"/></svg><br><audio src="${vwUrl}" controls style="width:100%;max-width:520px;margin-top:16px"></audio>`;
+  else if(NATIVE&&!/^(image|video|audio)\//.test(m)&&!isText(it)){const c=catOf(it.name,m);V.innerHTML=`<div class="ico" style="width:120px;height:150px"><svg class="sh" viewBox="0 0 48 60" style="width:120px;height:150px"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]};font-size:14px;bottom:18px;left:10px">${esc((extOf(it.name)||'arq').toUpperCase())}</b></div><p class="vinfo">Este arquivo abre no app do celular (leitor de PDF, Word, Excel…).</p><button class="btn pri" id="vOpenBig" style="margin-top:10px">${ic('note')}Abrir com app do celular</button>`;$('#vOpenBig').onclick=()=>openExternal(it)}
   else if(m==='application/pdf')V.innerHTML=`<iframe src="${vwUrl}" title="${esc(it.name)}"></iframe><p class="vinfo">Se o PDF não aparecer, toque em Baixar para abrir no leitor do celular.</p>`;
   else if(isText(it)){const t=await b.text();V.innerHTML=`<pre></pre>`;V.firstChild.textContent=t.slice(0,300000)}
   else{const c=catOf(it.name,m);V.innerHTML=`<div class="ico" style="width:120px;height:150px"><svg class="sh" viewBox="0 0 48 60" style="width:120px;height:150px"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]};font-size:14px;bottom:18px;left:10px">${esc((extOf(it.name)||'arq').toUpperCase())}</b></div><p class="vinfo">Visualização não disponível para este tipo. Baixe para abrir com o app certo do celular.</p>`}}
 function closeViewer(){$('#vw').classList.remove('on');$('#vBody').innerHTML='';if(vwUrl)URL.revokeObjectURL(vwUrl);vwUrl=null;vwItem=null;render()}
+async function shareFileAny(it){try{const r=await nativeSend(await readContent(it),it.name,'share');if(!r.startsWith('ok:'))toast(r.replace(/^erro:/,''))}catch(e){toast(e.message)}}
+async function openExternal(it){if(!NATIVE)return downloadItem(it);try{toast('Abrindo…',0);const b=await readContent(it);const r=await nativeSend(b.type?b:new Blob([b],{type:it.mime}),it.name,'open');toast(r.startsWith('ok:')?'Escolha o app para abrir':r.replace(/^erro:/,''),2500)}catch(e){toast(e.message)}}
+$('#vOpen').onclick=()=>vwItem&&openExternal(vwItem);
 $('#vBack').onclick=closeViewer;$('#vDl').onclick=()=>vwItem&&downloadItem(vwItem);$('#vWa').onclick=()=>vwItem&&waFile(vwItem);
 $('#vMore').onclick=async()=>{const it=vwItem;if(!it)return;await itemMenu(it.id);if(!items.has(it.id))closeViewer();else $('#vTitle').value=it.name};
 $('#vEdit').onclick=async()=>{const it=vwItem,t=await (await readContent(it)).text(),html=/html?$/.test(extOf(it.name))?sanitize(t):t.split(/\n/).map(l=>`<p>${esc(l)||'<br>'}</p>`).join('');closeViewer();cur=it.parentId;openEditor(null,{title:it.name.replace(/\.[^.]+$/,''),html})};
@@ -736,7 +742,7 @@ $('#vEdit').onclick=async()=>{const it=vwItem,t=await (await readContent(it)).te
 /* ---------- ligações da interface ---------- */
 $('#back').innerHTML=ic('back');$('#sBtn').innerHTML=ic('search');$('#sIco').innerHTML=ic('search','sm');$('#mBtn').innerHTML=ic('more');$('#fab').innerHTML=ic('plus')+'Novo';
 $('#edBack').innerHTML=ic('back');$('#edBell').innerHTML=ic('bell');$('#fmBell').innerHTML=ic('bell');$('#fmBack').innerHTML=ic('back');$('#fCall').innerHTML='Ligar';$('#fmMore').innerHTML=ic('more')+'Mais';$('#fmNew').textContent='Salvar e nova';$('#fmSave').innerHTML=ic('check')+'Salvar';$('#fWaChat').innerHTML=ic('wa')+'Conversar no WhatsApp';$('#phBack').innerHTML=ic('back');$('#vBack').innerHTML=ic('back');$('#vMore').innerHTML=ic('more');
-$('#edCopy').innerHTML=ic('copy')+'Copiar';$('#edExp').innerHTML=ic('dl')+'Exportar';$('#edWa').innerHTML=ic('wa')+'WhatsApp';$('#vDl').innerHTML=ic('dl')+'Baixar';$('#vWa').innerHTML=ic('wa')+'WhatsApp';$('#vEdit').innerHTML=ic('edit')+'Abrir no editor';
+$('#edCopy').innerHTML=ic('copy')+'Copiar';$('#edExp').innerHTML=ic('dl')+'Exportar';$('#edWa').innerHTML=ic('wa')+'WhatsApp';$('#vDl').innerHTML=ic('dl')+'Baixar';$('#vWa').innerHTML=ic('wa')+'WhatsApp';$('#vEdit').innerHTML=ic('edit')+'Abrir no editor';$('#vOpen').innerHTML=ic('note')+'Abrir com…';
 const setV=()=>{$('#vBtn').innerHTML=ic(view==='grid'?'list':'grid');$('#vBtn').setAttribute('aria-label',view==='grid'?'Ver em lista':'Ver em grade')};setV();
 $('#sort').value=sort;$('#sort').onchange=e=>{sort=e.target.value;setPref('sort',sort);render()};
 $('#vBtn').onclick=()=>{view=view==='grid'?'list':'grid';setPref('view',view);setV();render()};

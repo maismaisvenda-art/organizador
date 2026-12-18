@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 if (u.host == "appassets.androidplatform.net") return false
+                if (u.scheme == "blob" || u.scheme == "data" || u.scheme == "about") return true
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, u))
                 } catch (e: ActivityNotFoundException) {
