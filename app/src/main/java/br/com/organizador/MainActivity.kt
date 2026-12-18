@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
 import android.webkit.JavascriptInterface
@@ -75,6 +76,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingOpen: String? = null
+    @Volatile private var inbox: JSONObject? = null
+    private var shareLaunch = false
 
     private val notifPerm =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { notifyPermission() }
@@ -104,6 +107,7 @@ class MainActivity : ComponentActivity() {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler("/phone/", PhoneFiles())
+            .addPathHandler("/inbox/", InboxFiles())
             .build()
 
         with(web.settings) {
@@ -166,10 +170,15 @@ class MainActivity : ComponentActivity() {
 
         if (savedInstanceState == null) web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
         else web.restoreState(savedInstanceState)
+
+        val a = intent?.action
+        shareLaunch = a == Intent.ACTION_SEND || a == Intent.ACTION_SEND_MULTIPLE
+        handleShare(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleShare(intent)
         val id = intent.getStringExtra("open") ?: return
         if (::web.isInitialized) web.evaluateJavascript("window.__openItem&&window.__openItem(" + JSONObject.quote(id) + ")", null)
     }
@@ -358,6 +367,83 @@ class MainActivity : ComponentActivity() {
     private fun extSelection(exts: List<String>): Pair<String, Array<String>> =
         exts.joinToString(" OR ") { "LOWER(" + MediaStore.MediaColumns.DISPLAY_NAME + ") LIKE ?" } to
             exts.map { "%.$it" }.toTypedArray()
+
+    /* ---------------- receber arquivos pelo "Compartilhar" de outros apps ---------------- */
+
+    @Suppress("DEPRECATION")
+    private fun streamOf(i: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else i.getParcelableExtra(Intent.EXTRA_STREAM)
+
+    @Suppress("DEPRECATION")
+    private fun streamsOf(i: Intent): List<Uri>? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else i.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+
+    private fun handleShare(intent: Intent?) {
+        if (intent == null) return
+        val act = intent.action
+        if (act != Intent.ACTION_SEND && act != Intent.ACTION_SEND_MULTIPLE) return
+        val uris = ArrayList<Uri>()
+        try {
+            if (act == Intent.ACTION_SEND) streamOf(intent)?.let { uris.add(it) }
+            else streamsOf(intent)?.let { uris.addAll(it) }
+        } catch (_: Exception) { }
+        if (uris.isEmpty()) {
+            val c = intent.clipData
+            if (c != null) for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { uris.add(it) }
+        }
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""
+        intent.action = Intent.ACTION_MAIN
+        Thread {
+            val dir = File(cacheDir, "inbox/" + UUID.randomUUID()).apply { mkdirs() }
+            val files = JSONArray()
+            for (u in uris) {
+                try {
+                    var name = ""
+                    contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val i0 = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (i0 >= 0) name = c.getString(i0) ?: ""
+                        }
+                    }
+                    if (name.isBlank()) name = (u.lastPathSegment ?: "arquivo").substringAfterLast('/')
+                    val out = uniqueFile(dir, safeName(name))
+                    val inp = contentResolver.openInputStream(u) ?: continue
+                    inp.use { s -> FileOutputStream(out).use { o -> s.copyTo(o) } }
+                    val mime = contentResolver.getType(u) ?: mimeOf(out.name)
+                    files.put(
+                        JSONObject().put("name", out.name).put("path", out.absolutePath)
+                            .put("size", out.length()).put("mime", mime)
+                    )
+                } catch (_: Exception) { }
+            }
+            val box = JSONObject().put("files", files).put("text", if (files.length() == 0) text else "").put("subject", subject)
+            if (files.length() == 0 && text.isBlank()) return@Thread
+            inbox = box
+            runOnUiThread {
+                if (::web.isInitialized) web.evaluateJavascript("window.__onInbox&&window.__onInbox()", null)
+            }
+        }.start()
+    }
+
+    private inner class InboxFiles : WebViewAssetLoader.PathHandler {
+        override fun handle(path: String): WebResourceResponse {
+            return try {
+                val p = String(Base64.decode(path, Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
+                val f = File(p)
+                val root = File(cacheDir, "inbox").canonicalPath
+                if (!f.canonicalPath.startsWith(root) || !f.isFile) notFound()
+                else WebResourceResponse(mimeOf(f.name), null, FileInputStream(f))
+            } catch (e: Exception) {
+                notFound()
+            }
+        }
+
+        private fun notFound() =
+            WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }
 
     /* ---------------- arquivos do celular servidos ao WebView ---------------- */
 
@@ -610,6 +696,24 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) { }
             }
         }
+
+        @JavascriptInterface
+        fun takeInbox(): String {
+            val b = inbox
+            inbox = null
+            return b?.toString() ?: ""
+        }
+
+        @JavascriptInterface
+        fun clearInbox() {
+            try { File(cacheDir, "inbox").deleteRecursively() } catch (_: Exception) { }
+        }
+
+        @JavascriptInterface
+        fun isShareLaunch(): Boolean = shareLaunch
+
+        @JavascriptInterface
+        fun finishShare() = runOnUiThread { finish() }
 
         @JavascriptInterface
         fun getAlarmMode(): Boolean = Reminders.alarmMode(this@MainActivity)
