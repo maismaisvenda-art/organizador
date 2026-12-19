@@ -15,6 +15,7 @@ import android.os.PowerManager
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.provider.MediaStore
+import android.media.MediaScannerConnection
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
@@ -235,10 +236,40 @@ class MainActivity : ComponentActivity() {
 
     private fun safeName(n: String) = n.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "arquivo" }
 
+    /** Armazenamento interno + cartão de memória (se houver). */
+    private fun volumeRoots(): List<File> {
+        val list = mutableListOf(storageRoot)
+        try {
+            for (d in getExternalFilesDirs(null)) {
+                val p = d?.absolutePath ?: continue
+                val i = p.indexOf("/Android/")
+                if (i <= 0) continue
+                val r = File(p.substring(0, i))
+                if (r.isDirectory && list.none { it.absolutePath == r.absolutePath }) list.add(r)
+            }
+        } catch (_: Exception) { }
+        return list
+    }
+
     private fun allowed(f: File): Boolean = try {
-        f.canonicalPath.startsWith(storageRoot.canonicalPath)
+        val c = f.canonicalPath
+        volumeRoots().any { r -> val rc = r.canonicalPath; c == rc || c.startsWith("$rc/") }
     } catch (e: Exception) {
         false
+    }
+
+    private fun isRoot(f: File): Boolean = try {
+        volumeRoots().any { it.canonicalPath == f.canonicalPath }
+    } catch (e: Exception) {
+        true
+    }
+
+    private fun scan(f: File) {
+        try {
+            val paths = if (f.isDirectory) f.walkTopDown().filter { it.isFile }.take(500).map { it.absolutePath }.toList()
+            else listOf(f.absolutePath)
+            if (paths.isNotEmpty()) MediaScannerConnection.scanFile(this, paths.toTypedArray(), null, null)
+        } catch (_: Exception) { }
     }
 
     private fun uniqueFile(dir: File, name: String): File {
@@ -493,6 +524,10 @@ class MainActivity : ComponentActivity() {
                 val f = if (rel.isEmpty()) r else File(r, rel)
                 if (f.isDirectory) out.put(JSONObject().put("name", label).put("path", f.absolutePath))
             }
+            val extra = volumeRoots().drop(1)
+            extra.forEachIndexed { i, v ->
+                out.put(JSONObject().put("name", if (extra.size > 1) "Cartão de memória ${i + 1}" else "Cartão de memória").put("path", v.absolutePath))
+            }
             return out.toString()
         }
 
@@ -732,6 +767,80 @@ class MainActivity : ComponentActivity() {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             shareIntent(intent, false)
             return "ok:" + uris.size
+        }
+
+        /* ---------- trabalhar nas pastas do celular ---------- */
+
+        @JavascriptInterface
+        fun mkdir(parent: String, name: String): String {
+            val p = File(parent)
+            if (!hasStorage() || !allowed(p) || !p.isDirectory) return "erro:Pasta inválida"
+            val d = uniqueFile(p, safeName(name))
+            return if (d.mkdirs()) "ok:" + d.absolutePath else "erro:O Android não deixou criar a pasta aqui"
+        }
+
+        /** Grava no celular um arquivo enviado pelo app (begin/chunk). */
+        @JavascriptInterface
+        fun writeTx(id: String, dir: String): String {
+            val tx = transfers.remove(id) ?: return "erro:Arquivo não encontrado"
+            return try {
+                val d = File(dir)
+                if (!hasStorage() || !allowed(d) || !d.isDirectory) "erro:Pasta inválida"
+                else {
+                    val out = uniqueFile(d, safeName(tx.name))
+                    tx.file.copyTo(out)
+                    scan(out)
+                    "ok:" + out.absolutePath
+                }
+            } catch (e: Exception) {
+                "erro:" + (e.message ?: "Falha ao gravar")
+            } finally {
+                tx.file.delete()
+            }
+        }
+
+        @JavascriptInterface
+        fun copyPath(src: String, dir: String, move: Boolean): String {
+            return try {
+                val s = File(src)
+                val d = File(dir)
+                if (!hasStorage() || !allowed(s) || !allowed(d) || !s.exists() || !d.isDirectory) return "erro:Caminho inválido"
+                if (move && isRoot(s)) return "erro:Não dá para mover esta pasta"
+                val sc = s.canonicalPath
+                val dc = d.canonicalPath
+                if (dc == sc || dc.startsWith("$sc/")) return "erro:Não dá para colocar uma pasta dentro dela mesma"
+                if (move && s.parentFile?.canonicalPath == dc) return "ok:" + s.absolutePath
+                val out = uniqueFile(d, s.name)
+                if (move && s.renameTo(out)) {
+                    scan(out)
+                    return "ok:" + out.absolutePath
+                }
+                if (s.isDirectory) s.copyRecursively(out) else s.copyTo(out)
+                if (move) s.deleteRecursively()
+                scan(out)
+                "ok:" + out.absolutePath
+            } catch (e: Exception) {
+                "erro:" + (e.message ?: "Falha")
+            }
+        }
+
+        @JavascriptInterface
+        fun renamePath(path: String, newName: String): String {
+            val f = File(path)
+            if (!hasStorage() || !allowed(f) || !f.exists() || isRoot(f)) return "erro:Não dá para renomear"
+            val t = File(f.parentFile, safeName(newName))
+            if (t.exists()) return "erro:Já existe um item com esse nome"
+            return if (f.renameTo(t)) { scan(t); "ok:" + t.absolutePath } else "erro:O Android não deixou renomear"
+        }
+
+        @JavascriptInterface
+        fun deletePath(path: String): String {
+            val f = File(path)
+            if (!hasStorage() || !allowed(f) || !f.exists() || isRoot(f)) return "erro:Não dá para excluir"
+            return if (f.deleteRecursively()) {
+                try { MediaScannerConnection.scanFile(this@MainActivity, arrayOf(f.absolutePath), null, null) } catch (_: Exception) { }
+                "ok:"
+            } else "erro:O Android não deixou excluir tudo"
         }
 
         @JavascriptInterface
