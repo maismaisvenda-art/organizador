@@ -3,6 +3,7 @@ package br.com.organizador
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -696,6 +697,41 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
                 } catch (_: Exception) { }
             }
+        }
+
+        /** Envia vários arquivos de uma vez (WhatsApp, Gmail, Drive…). */
+        @JavascriptInterface
+        fun shareMany(idsJson: String): String {
+            val ids = try { JSONArray(idsJson) } catch (e: Exception) { JSONArray() }
+            val dir = File(cacheDir, "share/" + UUID.randomUUID()).apply { mkdirs() }
+            val uris = ArrayList<Uri>()
+            val mimes = HashSet<String>()
+            for (i in 0 until ids.length()) {
+                val tx = transfers.remove(ids.optString(i)) ?: continue
+                try {
+                    val f = uniqueFile(dir, safeName(tx.name))
+                    tx.file.copyTo(f, true)
+                    uris.add(uriFor(f))
+                    mimes.add(tx.mime.ifBlank { mimeOf(f.name) })
+                } catch (_: Exception) {
+                } finally {
+                    tx.file.delete()
+                }
+            }
+            if (uris.isEmpty()) return "erro:Nada para enviar"
+            val type = if (mimes.size == 1) mimes.first() else {
+                val tops = mimes.map { it.substringBefore('/') }.toSet()
+                if (tops.size == 1) tops.first() + "/*" else "*/*"
+            }
+            val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+            else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            intent.type = type
+            val clip = ClipData.newRawUri("", uris[0])
+            for (k in 1 until uris.size) clip.addItem(ClipData.Item(uris[k]))
+            intent.clipData = clip
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            shareIntent(intent, false)
+            return "ok:" + uris.size
         }
 
         @JavascriptInterface
