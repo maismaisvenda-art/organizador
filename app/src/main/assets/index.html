@@ -1078,22 +1078,32 @@ function fsBar(){let b=$('#fsBar');const need=!NATIVE&&fsSupported()&&!window.__
   if(!need){b?.remove();return}
   if(!b){b=document.createElement('div');b.id='fsBar';b.style.cssText='display:flex;justify-content:center;padding:8px';b.innerHTML='<button class="btn pri">Conectar a pasta sincronizada</button>';$('#main').before(b);b.firstChild.onclick=connectFolder}}
 async function connectFolder(){
+  let step='abrir a janela de pastas';
   try{if(fsOn&&fsDir&&(await fsDir.requestPermission({mode:'readwrite'}))==='granted'){fsNote='';return syncNow(true)}
-    const h=await window.showDirectoryPicker({id:'organizador',mode:'readwrite'});
-    fsDir=h;await saveHandle(h);await dbDel('data','__sync');fsOn=true;setPref('fsync',true);fsNote='';await syncNow(true)}
-  catch(e){if(e.name!=='AbortError')toast('Não foi possível abrir a pasta: '+e.message,5000)}}
+    const h=await window.showDirectoryPicker({mode:'readwrite'});
+    step='pedir permissão para salvar';
+    if((await h.queryPermission({mode:'readwrite'}))!=='granted'&&(await h.requestPermission({mode:'readwrite'}))!=='granted')throw new Error('O Chrome não deu permissão para salvar na pasta');
+    fsDir=h;try{await saveHandle(h)}catch{/* sem memória da pasta: pede de novo na próxima vez */}
+    step='ligar a sincronização';await dbDel('data','__sync');fsOn=true;setPref('fsync',true);fsNote='';
+    step='sincronizar';await syncNow(true);
+    if(fsNote)throw new Error(fsNote);
+    await modal({title:'Pasta conectada',cancel:'Fechar',actions:[],body:`<p>Pasta: <b>${esc(h.name)}</b></p><p>Itens agora no Organizador: <b>${items.size}</b></p>`})}
+  catch(e){fsBar();await modal({title:'A pasta não foi conectada',cancel:'Fechar',actions:[],body:`<p>Falhou ao <b>${step}</b>.</p><p>${esc(e.name||'Erro')}: ${esc(e.message||String(e))}</p><p>Tire uma foto desta mensagem.</p>`})}}
 async function syncDialog(){
   if(!fsSupported()){await modal({title:'Sincronização',cancel:'Fechar',actions:[],body:'<p>Este navegador não consegue sincronizar. No computador, abra o Organizador no <b>Google Chrome</b> ou no <b>Microsoft Edge</b>.</p>'});return}
-  const where=NATIVE?`Documentos/${FS_ROOT_NAME}`:(fsDir?fsDir.name:'nenhuma pasta escolhida');
+  const where=NATIVE?`Documentos/${FS_ROOT_NAME}`:window.__desktop?(await window.__desktop.folder()||'nenhuma pasta escolhida'):(fsDir?fsDir.name:'nenhuma pasta escolhida');
   const info=`<p>Pasta: <b>${esc(where)}</b></p><p>Situação: <b>${fsOn?'Ligada':'Desligada'}</b>${fsOn&&fsLast?' · última às '+new Date(fsLast).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}</p>${fsNote?`<p>${esc(fsNote)}</p>`:''}${fsOn?'':'<p>Antes de ligar, faça um <b>backup</b> pelo menu. Depois use o Syncthing para manter essa pasta igual nos aparelhos.</p>'}<p>Nas pastas com senha o conteúdo vai criptografado; os nomes dos arquivos ficam visíveis.</p>`;
   const r=await modal({title:'Sincronização',cancel:'Fechar',body:info,actions:fsOn?[{id:'now',label:'Sincronizar agora',primary:1},...(NATIVE?[]:[{id:'pick',label:'Trocar pasta'}]),{id:'off',label:'Desligar'}]:[{id:'on',label:NATIVE?'Ligar':'Escolher pasta',primary:1}]});
   if(!r)return;
+  if(window.__desktop&&r.action!=='off'&&(r.action!=='now'||!await window.__desktop.folder())){if(!await window.__desktop.pick())return;await dbDel('data','__sync');fsOn=true;setPref('fsync',true);fsNote='';await syncNow(true);return}
   if(r.action==='off'){fsOn=false;setPref('fsync',false);fsNote='';fsBar();toast('Sincronização desligada. Nada foi apagado.')}
   else if(r.action==='now'){if(!NATIVE&&!window.__fsAdapter)await connectFolder();else await syncNow(true)}
   else if(!NATIVE&&!window.__fsAdapter){if(r.action==='pick'){fsOn=false;fsDir=null}await connectFolder()}
   else{if(NATIVE&&!Android.hasAllFiles()){Android.requestAllFiles();toast('Permita o acesso aos arquivos e toque em Ligar de novo',5000);return}
     await dbDel('data','__sync');fsOn=true;setPref('fsync',true);await syncNow(true)}}
 async function fsStart(){if(!NATIVE&&!window.__fsAdapter)fsDir=await loadHandle();
+  /* no programa de Windows, liga sozinho quando a pasta já existe */
+  if(window.__desktop&&pref('fsync',null)===null&&await window.__desktop.folder()){fsOn=true;setPref('fsync',true)}
   setInterval(()=>{if(!document.hidden)syncNow()},15000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(syncNow,600)});
   fsBar();await syncNow();fsBar()}

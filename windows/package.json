@@ -1,0 +1,16 @@
+{
+  "name": "organizador",
+  "productName": "Organizador",
+  "version": "2.0.0",
+  "description": "Organizador de arquivos",
+  "author": "Organizador",
+  "main": "main.js",
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "br.com.organizador.windows",
+    "productName": "Organizador",
+    "files": ["main.js", "preload.js", "index.html", "icon.png", "package.json"],
+    "win": { "target": "nsis", "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": "always", "artifactName": "Organizador-Instalador.exe" }
+  }
+}
