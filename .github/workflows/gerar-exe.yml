@@ -1,0 +1,35 @@
+name: Gerar programa de Windows
+
+on:
+  push:
+    paths:
+      - 'windows/**'
+      - 'app/src/main/assets/index.html'
+      - '.github/workflows/gerar-exe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Copiar a tela do app
+        run: copy app\src\main\assets\index.html windows\index.html
+        shell: cmd
+      - name: Montar o instalador
+        working-directory: windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install
+          npx electron-builder --win --publish never
+      - name: Publicar o instalador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "windows-${{ github.run_number }}" windows/dist/Organizador-Instalador.exe --title "Organizador para Windows ${{ github.run_number }}" --notes "Baixe o Organizador-Instalador.exe" --latest=false
