@@ -234,6 +234,15 @@ class MainActivity : ComponentActivity() {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
     }
 
+    private fun syncDir() = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Organizador")
+
+    /** Caminho dentro da pasta de sincronização; recusa qualquer coisa que saia dela. */
+    private fun syncFile(rel: String): File? {
+        val parts = rel.split('/')
+        if (rel.isBlank() || parts.any { it.isEmpty() || it == "." || it == ".." }) return null
+        return File(syncDir(), rel)
+    }
+
     private fun safeName(n: String) = n.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "arquivo" }
 
     /** Armazenamento interno + cartão de memória (se houver). */
@@ -884,6 +893,79 @@ class MainActivity : ComponentActivity() {
                 if (subject.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
             }
             shareIntent(i, false)
+        }
+
+        /* ---------- sincronização: Documentos/Organizador ---------- */
+
+        @JavascriptInterface
+        fun syncRoot(): String {
+            if (!hasStorage()) return ""
+            val d = syncDir()
+            return if (d.isDirectory || d.mkdirs()) d.absolutePath else ""
+        }
+
+        @JavascriptInterface
+        fun syncList(): String {
+            val root = syncDir()
+            if (!hasStorage() || !root.isDirectory) return JSONObject().put("error", "Pasta de sincronização indisponível").toString()
+            val arr = JSONArray()
+            var ok = true
+            fun walk(dir: File, prefix: String) {
+                val files = dir.listFiles()
+                if (files == null) { ok = false; return }
+                for (f in files) {
+                    val n = f.name
+                    if (n.startsWith(".") && n != ".cofre.json" && n != ".organizador-sync") continue
+                    if (n.endsWith(".tmp") || n.startsWith("~$")) continue
+                    val rel = prefix + n
+                    arr.put(
+                        JSONObject().put("path", rel).put("dir", f.isDirectory)
+                            .put("size", if (f.isDirectory) 0L else f.length())
+                            .put("mtime", if (f.isDirectory) 0L else f.lastModified())
+                    )
+                    if (f.isDirectory) walk(f, "$rel/")
+                }
+            }
+            walk(root, "")
+            // lista incompleta nunca pode ser usada: pareceria que os arquivos foram apagados
+            if (!ok) return JSONObject().put("error", "Não foi possível ler toda a pasta").toString()
+            return JSONObject().put("entries", arr).toString()
+        }
+
+        @JavascriptInterface
+        fun syncWrite(id: String, rel: String): String {
+            val tx = transfers.remove(id) ?: return "erro:Arquivo não encontrado"
+            return try {
+                val out = syncFile(rel)
+                if (!hasStorage() || out == null) "erro:Caminho inválido"
+                else {
+                    out.parentFile?.mkdirs()
+                    val tmp = File(out.parentFile, ".org-" + UUID.randomUUID() + ".tmp")
+                    tx.file.copyTo(tmp, true)
+                    if (!tmp.renameTo(out)) {
+                        tmp.copyTo(out, true)
+                        tmp.delete()
+                    }
+                    "ok:" + out.length() + "," + out.lastModified()
+                }
+            } catch (e: Exception) {
+                "erro:" + (e.message ?: "Falha ao gravar")
+            } finally {
+                tx.file.delete()
+            }
+        }
+
+        @JavascriptInterface
+        fun syncMkdir(rel: String): String {
+            val d = syncFile(rel)
+            return if (hasStorage() && d != null && (d.isDirectory || d.mkdirs())) "ok" else "erro:Não foi possível criar a pasta"
+        }
+
+        /** Apaga um arquivo, ou uma pasta vazia. Nunca apaga uma pasta com conteúdo. */
+        @JavascriptInterface
+        fun syncRemove(rel: String) {
+            val f = syncFile(rel) ?: return
+            if (hasStorage()) f.delete()
         }
 
         @JavascriptInterface

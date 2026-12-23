@@ -270,7 +270,7 @@ const lockOf=it=>{let p=it.kind==='folder'?it:items.get(it.parentId);while(p){if
 const accessible=id=>chain(id).every(f=>!f.lock||keys.has(f.id));
 const pathText=it=>['Início',...chain(it.parentId).map(f=>f.name)].join(' › ');
 async function saveMeta(it){items.set(it.id,it);await dbPut('items',it);syncSoon()}
-let syncT;function syncSoon(){clearTimeout(syncT);syncT=setTimeout(syncReminders,800)}
+let syncT;function syncSoon(){clearTimeout(syncT);syncT=setTimeout(syncReminders,800);folderSyncSoon()}
 
 /* ---------- criptografia (AES-GCM 256 + PBKDF2) ---------- */
 const enc=new TextEncoder();
@@ -282,16 +282,18 @@ async function tryUnlock(f,pass){const key=await derive(pass,unb64(f.lock.salt))
 async function readContent(it){const r=await dbGet('data',it.id);if(!r)return new Blob([],{type:it.mime||''});
   if(r.iv){const L=lockOf(it),key=L&&keys.get(L.id);if(!key)throw new Error('Pasta bloqueada');const buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:r.iv},key,r.buf);return new Blob([buf],{type:r.type})}
   return new Blob([r.buf],{type:r.type})}
-async function writeContent(it,blob){const buf=await blob.arrayBuffer(),L=lockOf(it);
+async function writeContent(it,blob){const buf=await blob.arrayBuffer(),L=lockOf(it);it.cv=uid();
   if(L){const key=keys.get(L.id);if(!key)throw new Error('Pasta bloqueada');const iv=crypto.getRandomValues(new Uint8Array(12));await dbPut('data',{iv,buf:await crypto.subtle.encrypt({name:'AES-GCM',iv},key,buf),type:blob.type},it.id)}
   else await dbPut('data',{buf,type:blob.type},it.id)}
 /* recriptografa o conteúdo afetado por uma mudança (senha nova, removida, ou mudança de lugar) */
-async function rekey(rootId,mutate,skipRoot){const sub=new Set([rootId,...desc(rootId)]);
+async function holdSync(fn){while(fsBusy)await sleep(100);fsHold++;try{return await fn()}finally{fsHold--;folderSyncSoon()}}
+async function rekey(rootId,mutate,skipRoot){return holdSync(()=>rekeyNow(rootId,mutate,skipRoot))}
+async function rekeyNow(rootId,mutate,skipRoot){const sub=new Set([rootId,...desc(rootId)]);
   const inner=f=>f&&sub.has(f.id)&&(f.id!==rootId||skipRoot);
   const aff=[...sub].map(i=>items.get(i)).filter(i=>i.kind!=='folder'&&!inner(lockOf(i)));
   const plain=[];for(const i of aff)plain.push(await readContent(i));
   await mutate();
-  for(let k=0;k<aff.length;k++)await writeContent(aff[k],plain[k])}
+  for(let k=0;k<aff.length;k++){await writeContent(aff[k],plain[k]);await saveMeta(aff[k])}}
 
 /* ---------- tipos de arquivo ---------- */
 const CATS=[['Imagens','#0e9f8e',/^(jpe?g|png|gif|webp|heic|heif|bmp|svg|tiff?)$/],['Vídeos','#6d3fd8',/^(mp4|mov|webm|mkv|avi|3gp|m4v)$/],['Áudios','#d63f75',/^(mp3|m4a|wav|ogg|opus|aac|flac|amr)$/],['PDFs','#d1352a',/^pdf$/],['Documentos','#2a5bd7',/^(docx?|odt|rtf|txt|md|pages|epub)$/],['Planilhas','#18864b',/^(xlsx?|ods|csv|numbers)$/],['Apresentações','#e0661a',/^(pptx?|odp|key)$/],['Compactados','#7a6450',/^(zip|rar|7z|tar|gz)$/],['Aplicativos','#3d3d3d',/^(apk|apks|xapk)$/]];
@@ -388,12 +390,12 @@ async function newFolder(withPw){
   await saveMeta(f);render();toast(v.pw?'Pasta protegida criada':'Pasta criada')}
 async function rename(it){const r=await modal({title:'Renomear',body:`<label class="f" for="rn">Novo nome</label><input type="text" id="rn" name="name" value="${esc(it.name)}">`,actions:[{id:'ok',label:'Salvar',primary:1}],validate:v=>(v.name||'').trim()?null:'O nome não pode ficar vazio.'});
   if(!r)return;it.name=uniqueName(it.parentId,r.values.name.trim(),it.id);it.updated=Date.now();await saveMeta(it);render()}
-async function setPassword(f){const r=await modal({title:`Proteger “${f.name}”`,body:pwFields(),actions:[{id:'ok',label:'Proteger',primary:1}],validate:pwCheck});if(!r)return;
+async function setPassword(f){const r=await modal({title:`Proteger “${f.name}”`,body:pwFields(),actions:[{id:'ok',label:'Proteger',primary:1}],validate:pwCheck});if(!r)return;await syncNow();
   toast('Criptografando…',0);const{lock,key}=await makeLock(r.values.p1);await rekey(f.id,async()=>{f.lock=lock;keys.set(f.id,key);await saveMeta(f)});toast('Pasta protegida com senha');render()}
-async function changePassword(f){if(!await unlockFolder(f))return;const r=await modal({title:'Alterar senha',body:pwFields('Nova senha','Repita a nova senha'),actions:[{id:'ok',label:'Alterar',primary:1}],validate:pwCheck});if(!r)return;
+async function changePassword(f){if(!await unlockFolder(f))return;const r=await modal({title:'Alterar senha',body:pwFields('Nova senha','Repita a nova senha'),actions:[{id:'ok',label:'Alterar',primary:1}],validate:pwCheck});if(!r)return;await syncNow();if(!await unlockFolder(f))return;
   toast('Recriptografando…',0);const{lock,key}=await makeLock(r.values.p1);await rekey(f.id,async()=>{f.lock=lock;keys.set(f.id,key);await saveMeta(f)});toast('Senha alterada')}
 async function removePassword(f){if(!await unlockFolder(f))return;if(!await confirmBox('Remover senha?',`“${f.name}” e tudo dentro dela ficarão abertos para quem usar este aparelho.`,'Remover senha',1))return;
-  toast('Descriptografando…',0);await rekey(f.id,async()=>{delete f.lock;keys.delete(f.id);await saveMeta(f)});toast('Senha removida');render()}
+  await syncNow();if(!await unlockFolder(f))return;toast('Descriptografando…',0);await rekey(f.id,async()=>{delete f.lock;keys.delete(f.id);await saveMeta(f)});toast('Senha removida');render()}
 function lockNow(f){keys.delete(f.id);if(cur&&!accessible(cur))cur=f.parentId;render();toast('Pasta bloqueada')}
 function lockAll(){keys.clear();if(cur&&!accessible(cur)){let c=null;for(const x of chain(cur)){if(x.lock)break;c=x.id}cur=c}
   if(edItem&&lockOf(edItem)){closeEditor(true)}if(vwItem&&lockOf(vwItem))closeViewer();if(fmItem&&lockOf(fmItem))closeForm(true);render()}
@@ -438,7 +440,8 @@ function openWa(text){if(NATIVE){Android.shareText(text);return}try{navigator.cl
   toast(text.length>6000?'Texto longo copiado — cole na conversa do WhatsApp.':'Abrindo o WhatsApp… (o texto também foi copiado)',4000)}
 
 /* ---------- importar do celular ---------- */
-async function importFiles(files,keepTree){files=[...files];if(!files.length)return;try{navigator.storage?.persist?.()}catch{}
+async function importFiles(files,keepTree){return holdSync(()=>importNow(files,keepTree))}
+async function importNow(files,keepTree){files=[...files];if(!files.length)return;try{navigator.storage?.persist?.()}catch{}
   let n=0;for(const src of files){toast(`Importando ${++n} de ${files.length}…`,0);let pid=cur;
     let f;try{f=typeof src.load==='function'?await src.load():src}catch(e){toast(e.message,4000);continue}
     const rel=src.rel||f.webkitRelativePath;
@@ -466,10 +469,10 @@ $('#pickBk').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
 async function storageInfo(){let u=0,q=0;try{const e=await navigator.storage.estimate();u=e.usage||0;q=e.quota||0}catch{}let pers=false;try{pers=await navigator.storage.persisted()}catch{}
   const nF=[...items.values()].filter(i=>i.kind==='file').length,nN=[...items.values()].filter(i=>i.kind==='note').length,nD=[...items.values()].filter(i=>i.kind==='folder').length;
   await modal({title:'Armazenamento',cancel:'Fechar',actions:[],body:`<p>${nD} pastas · ${nF} arquivos · ${nN} notas</p>${q?`<div class="meter"><b style="width:${Math.max(1,Math.min(100,u/q*100)).toFixed(1)}%"></b></div><p>${fmtSize(u)} usados de ${fmtSize(q)} disponíveis para este app.</p>`:''}<p>${idb?(pers?'Os dados estão marcados como permanentes neste navegador.':'Os dados ficam neste navegador. Faça backups de vez em quando.'):'Atenção: este navegador não permitiu salvar dados. O que você criar some ao fechar.'}</p>`})}
-function help(){modal({title:'Como funciona',cancel:'Fechar',actions:[],body:`<ul class="help">${NATIVE?'<li><b>Pastas do celular:</b> em Novo › Abrir pastas do celular você navega por Downloads, Documentos, WhatsApp, Câmera e todo o armazenamento. Dá para importar um arquivo, uma pasta inteira, abrir com outro app ou enviar pelo WhatsApp.</li>':''}${NATIVE?'<li><b>Salvar do Compartilhar:</b> em qualquer app (Chrome, WhatsApp, Gmail, Galeria, Meus Arquivos), toque em Compartilhar e escolha Organizador. Você escolhe a pasta, até com senha, ou cria uma nova. Links viram notas.</li>':''}<li><b>Vários de uma vez:</b> segure o dedo num item para entrar na seleção, toque nos outros (ou Selecionar tudo) e use Enviar (WhatsApp, e-mail, Drive…), Mover, Copiar ou Excluir. Notas e fichas vão como arquivo de texto; pastas vão compactadas (.zip) com as subpastas, ou só os arquivos de dentro, você escolhe. Na escolha da pasta dá para criar uma pasta nova.</li>${NATIVE?'<li><b>Tirar do app:</b> selecione os itens e toque em No celular (ou ⋯ › Salvar no celular). Escolha qualquer pasta do celular ou do cartão de memória, ou crie uma nova.</li><li><b>Gerenciar pastas do celular:</b> em Pastas do celular, os ⋯ de cada arquivo ou pasta permitem copiar, mover, renomear e excluir, e o botão Nova pasta aqui cria pastas, até no cartão de memória.</li>':''}<li><b>Escolher arquivos:</b> toque em Novo › Escolher arquivos. Abre o seletor do próprio celular, onde você entra em Downloads, Documentos, WhatsApp, Drive e outras pastas e escolhe o que trazer. Uma cópia fica guardada aqui.</li><li><b>Organização automática:</b> ao importar, cada arquivo vai para uma pasta do seu tipo (Imagens, PDFs, Documentos…). Desligue no menu se preferir.</li><li><b>Pastas com senha:</b> o conteúdo de arquivos e notas é criptografado (AES-256) com a sua senha. Os nomes continuam visíveis só para quem abre a pasta. Sem a senha, não há como recuperar.</li><li><b>Bloqueio automático:</b> se você sair do app por mais de 2 minutos, as pastas protegidas se fecham.</li><li><b>Fichas:</b> em Novo › Nova ficha você cadastra nome, endereço, telefone e observações. Cada ficha é salva separada. Use Salvar, ou Salvar e nova para cadastrar várias pessoas seguidas. Em Mais: enviar pelo WhatsApp, compartilhar com outro app ou salvar como arquivo.</li><li><b>Lembretes:</b> por padrão tocam como despertador (volume de alarme, repetindo até você ver). Se o celular estiver desligado na hora, o aviso aparece quando você ligar. Toque no sininho de uma nota ou ficha e escolha data, hora e se repete todo dia, a cada alguns dias, em dias da semana, todo mês ou todo ano. O celular toca e mostra a notificação mesmo com o app fechado. Em Menu › Lembretes você vê todos, testa o som e confere as permissões.</li><li><b>Editor:</b> salva sozinho enquanto você escreve. Exporte em .txt, .html ou .md${NATIVE?' (vai para Download/Organizador)':''}, ou envie o texto pelo WhatsApp com negrito e itálico.</li>${NATIVE?'<li><b>WhatsApp:</b> arquivos e notas vão direto para o WhatsApp, já anexados.</li>':''}<li><b>Onde ficam os dados:</b> só neste aparelho e neste navegador. Use Fazer backup para guardar uma cópia.</li></ul>`})}
+function help(){modal({title:'Como funciona',cancel:'Fechar',actions:[],body:`<ul class="help">${NATIVE?'<li><b>Pastas do celular:</b> em Novo › Abrir pastas do celular você navega por Downloads, Documentos, WhatsApp, Câmera e todo o armazenamento. Dá para importar um arquivo, uma pasta inteira, abrir com outro app ou enviar pelo WhatsApp.</li>':''}${NATIVE?'<li><b>Salvar do Compartilhar:</b> em qualquer app (Chrome, WhatsApp, Gmail, Galeria, Meus Arquivos), toque em Compartilhar e escolha Organizador. Você escolhe a pasta, até com senha, ou cria uma nova. Links viram notas.</li>':''}<li><b>Vários de uma vez:</b> segure o dedo num item para entrar na seleção, toque nos outros (ou Selecionar tudo) e use Enviar (WhatsApp, e-mail, Drive…), Mover, Copiar ou Excluir. Notas e fichas vão como arquivo de texto; pastas vão compactadas (.zip) com as subpastas, ou só os arquivos de dentro, você escolhe. Na escolha da pasta dá para criar uma pasta nova.</li>${NATIVE?'<li><b>Tirar do app:</b> selecione os itens e toque em No celular (ou ⋯ › Salvar no celular). Escolha qualquer pasta do celular ou do cartão de memória, ou crie uma nova.</li><li><b>Gerenciar pastas do celular:</b> em Pastas do celular, os ⋯ de cada arquivo ou pasta permitem copiar, mover, renomear e excluir, e o botão Nova pasta aqui cria pastas, até no cartão de memória.</li>':''}<li><b>Escolher arquivos:</b> toque em Novo › Escolher arquivos. Abre o seletor do próprio celular, onde você entra em Downloads, Documentos, WhatsApp, Drive e outras pastas e escolhe o que trazer. Uma cópia fica guardada aqui.</li><li><b>Organização automática:</b> ao importar, cada arquivo vai para uma pasta do seu tipo (Imagens, PDFs, Documentos…). Desligue no menu se preferir.</li><li><b>Pastas com senha:</b> o conteúdo de arquivos e notas é criptografado (AES-256) com a sua senha. Os nomes continuam visíveis só para quem abre a pasta. Sem a senha, não há como recuperar.</li><li><b>Bloqueio automático:</b> se você sair do app por mais de 2 minutos, as pastas protegidas se fecham.</li><li><b>Fichas:</b> em Novo › Nova ficha você cadastra nome, endereço, telefone e observações. Cada ficha é salva separada. Use Salvar, ou Salvar e nova para cadastrar várias pessoas seguidas. Em Mais: enviar pelo WhatsApp, compartilhar com outro app ou salvar como arquivo.</li><li><b>Lembretes:</b> por padrão tocam como despertador (volume de alarme, repetindo até você ver). Se o celular estiver desligado na hora, o aviso aparece quando você ligar. Toque no sininho de uma nota ou ficha e escolha data, hora e se repete todo dia, a cada alguns dias, em dias da semana, todo mês ou todo ano. O celular toca e mostra a notificação mesmo com o app fechado. Em Menu › Lembretes você vê todos, testa o som e confere as permissões.</li><li><b>Editor:</b> salva sozinho enquanto você escreve. Exporte em .txt, .html ou .md${NATIVE?' (vai para Download/Organizador)':''}, ou envie o texto pelo WhatsApp com negrito e itálico.</li>${NATIVE?'<li><b>WhatsApp:</b> arquivos e notas vão direto para o WhatsApp, já anexados.</li>':''}<li><b>Onde ficam os dados:</b> neste aparelho. Com a Sincronização ligada, há também uma cópia na pasta sincronizada. Use Fazer backup para guardar uma cópia extra.</li></ul>`})}
 const pickDirOrPhone=()=>NATIVE?openPhone():$('#pickDir').click();
-async function mainMenu(){const a=await menu('Menu',[...(NATIVE?[{id:'phone',label:'Pastas do celular',icon:'folder',note:'Downloads, WhatsApp…'}]:[]),{id:'imp',label:'Importar arquivos do celular',icon:'up'},{id:'impd',label:'Importar uma pasta inteira',icon:'folder'},{id:'selm',label:'Selecionar vários itens',icon:'check'},{id:'org',label:'Organizar esta pasta por tipo',icon:'sort'},{id:'smart',label:'Organizar ao importar',icon:'box',note:smart?'Ligado':'Desligado'},{id:'auto',label:'Bloquear ao sair do app',icon:'lock',note:autolock?'Ligado':'Desligado'},{id:'rems',label:'Lembretes',icon:'bell'},{id:'lockall',label:'Bloquear todas as pastas',icon:'lock'},{id:'bk',label:'Fazer backup',icon:'save'},{id:'rs',label:'Restaurar backup',icon:'restore'},{id:'st',label:'Armazenamento',icon:'disk'},{id:'help',label:'Como funciona',icon:'info'}]);
-  ({phone:()=>openPhone(),imp:()=>$('#pick').click(),impd:pickDirOrPhone,selm:()=>setSel(true),org:()=>organize(cur),smart:()=>{smart=!smart;setPref('smart',smart);toast(smart?'Organização automática ligada':'Organização automática desligada')},auto:()=>{autolock=!autolock;setPref('autolock',autolock);toast(autolock?'Bloqueio ao sair ligado':'Bloqueio ao sair desligado')},rems:remList,lockall:()=>{lockAll();toast('Todas as pastas protegidas foram bloqueadas')},bk:backup,rs:()=>$('#pickBk').click(),st:storageInfo,help})[a]?.()}
+async function mainMenu(){const a=await menu('Menu',[...(NATIVE?[{id:'phone',label:'Pastas do celular',icon:'folder',note:'Downloads, WhatsApp…'}]:[]),{id:'imp',label:'Importar arquivos do celular',icon:'up'},{id:'impd',label:'Importar uma pasta inteira',icon:'folder'},{id:'selm',label:'Selecionar vários itens',icon:'check'},{id:'org',label:'Organizar esta pasta por tipo',icon:'sort'},{id:'smart',label:'Organizar ao importar',icon:'box',note:smart?'Ligado':'Desligado'},{id:'auto',label:'Bloquear ao sair do app',icon:'lock',note:autolock?'Ligado':'Desligado'},{id:'rems',label:'Lembretes',icon:'bell'},{id:'lockall',label:'Bloquear todas as pastas',icon:'lock'},{id:'sync',label:'Sincronização',icon:'restore',note:fsOn?'Ligada':'Desligada'},{id:'bk',label:'Fazer backup',icon:'save'},{id:'rs',label:'Restaurar backup',icon:'restore'},{id:'st',label:'Armazenamento',icon:'disk'},{id:'help',label:'Como funciona',icon:'info'}]);
+  ({phone:()=>openPhone(),imp:()=>$('#pick').click(),impd:pickDirOrPhone,selm:()=>setSel(true),org:()=>organize(cur),smart:()=>{smart=!smart;setPref('smart',smart);toast(smart?'Organização automática ligada':'Organização automática desligada')},auto:()=>{autolock=!autolock;setPref('autolock',autolock);toast(autolock?'Bloqueio ao sair ligado':'Bloqueio ao sair desligado')},rems:remList,sync:syncDialog,lockall:()=>{lockAll();toast('Todas as pastas protegidas foram bloqueadas')},bk:backup,rs:()=>$('#pickBk').click(),st:storageInfo,help})[a]?.()}
 async function fabMenu(){const a=await menu('Criar ou importar',[{id:'f',label:'Nova pasta',icon:'folder'},{id:'fp',label:'Nova pasta com senha',icon:'lock'},{id:'n',label:'Nova nota no editor',icon:'note'},{id:'c',label:'Nova ficha',icon:'user',note:'Nome, endereço, telefone'},...(NATIVE?[{id:'p',label:'Abrir pastas do celular',icon:'folder',note:'Downloads, Documentos…'}]:[]),{id:'i',label:'Escolher arquivos do celular',icon:'up'},{id:'d',label:'Importar uma pasta inteira',icon:'folder'}]);
   ({f:()=>newFolder(false),fp:()=>newFolder(true),n:()=>openEditor(null),c:()=>openForm(null),p:()=>openPhone(),i:()=>$('#pick').click(),d:pickDirOrPhone})[a]?.()}
 
@@ -579,13 +582,15 @@ function counts(){const t=doc.innerText.trim();$('#edCount').textContent=`${t?t.
 function status(s){$('#edSt').textContent=s}
 function changed(){counts();status('Editando…');clearTimeout(edTimer);edTimer=setTimeout(saveNote,1000)}
 async function saveNote(){clearTimeout(edTimer);if(!edOpen)return;const title=$('#edTitle').value.trim(),html=doc.innerHTML;
+  if(edItem&&edSnap===title+'\n'+html)return status('Salvo');
   if(!edItem){if(!title&&!doc.innerText.trim())return status('');edItem={id:uid(),kind:'note',parentId:edParent,name:uniqueName(edParent,title||'Sem título'),mime:'text/html',created:Date.now()};items.set(edItem.id,edItem)}
   else edItem.name=title||'Sem título';
   edItem.updated=Date.now();edItem.size=html.length;
-  try{await writeContent(edItem,new Blob([html],{type:'text/html'}));await saveMeta(edItem);status('Salvo')}catch(e){status('Não salvou: '+e.message)}}
-async function openEditor(it,preset){edItem=it||null;edParent=it?it.parentId:cur;edOpen=true;$('#edTitle').value=it?it.name:(preset?.title||'');doc.innerHTML=preset?.html||'';savedRange=null;$('#fbar').classList.remove('on');
+  try{await writeContent(edItem,new Blob([html],{type:'text/html'}));await saveMeta(edItem);edSnap=title+'\n'+html;status('Salvo')}catch(e){status('Não salvou: '+e.message)}}
+let edSnap=null,fmSnap=null;
+async function openEditor(it,preset){edSnap=null;edItem=it||null;edParent=it?it.parentId:cur;edOpen=true;$('#edTitle').value=it?it.name:(preset?.title||'');doc.innerHTML=preset?.html||'';savedRange=null;$('#fbar').classList.remove('on');
   $('#ed').classList.add('on');status(it?'Carregando…':'');counts();bellState();
-  if(it){try{doc.innerHTML=sanitize(await (await readContent(it)).text());status('Salvo')}catch(e){status(e.message)}counts()}else{if(preset)changed();doc.focus()}}
+  if(it){try{doc.innerHTML=sanitize(await (await readContent(it)).text());status('Salvo');edSnap=$('#edTitle').value.trim()+'\n'+doc.innerHTML}catch(e){status(e.message)}counts()}else{if(preset)changed();doc.focus()}}
 async function closeEditor(skip){if(!skip)await saveNote();edOpen=false;edItem=null;$('#ed').classList.remove('on');render()}
 $('#edBack').onclick=()=>closeEditor();
 document.addEventListener('keydown',e=>{if(edOpen&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveNote()}});
@@ -628,16 +633,17 @@ function fmText(f){return[`*${f.nome}*`,f.endereco&&`Endereço: ${f.endereco}`,f
 function fmLinks(){const f=fmF(),intl=f.telefone.startsWith('+'),d=f.telefone.replace(/\D/g,''),wa=intl?d:(d.length>=10?'55'+d:'');
   const set=(el,h)=>{if(h){el.href=h;el.removeAttribute('aria-disabled')}else{el.removeAttribute('href');el.setAttribute('aria-disabled','true')}};
   set($('#fCall'),d.length>=8?'tel:'+(intl?'+':'')+d:'');set($('#fWaChat'),wa?'https://wa.me/'+wa:'');set($('#fMap'),f.endereco?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(f.endereco):'')}
-async function openForm(it,parent){fmItem=it||null;fmParent=it?it.parentId:(parent!==undefined?parent:cur);fmOpen=true;$('#fmForm').reset();$('#fm').classList.add('on');$('#fmSt').textContent='';$('#fm .pg').scrollTop=0;
+async function openForm(it,parent){fmSnap=null;fmItem=it||null;fmParent=it?it.parentId:(parent!==undefined?parent:cur);fmOpen=true;$('#fmForm').reset();$('#fm').classList.add('on');$('#fmSt').textContent='';$('#fm .pg').scrollTop=0;
   $('#fmTitle').value=it?it.name:'Nova ficha';$('#fmInfo').textContent=it?'Criada em '+fmtDate(it.created):'';
-  if(it){try{const d=JSON.parse(await (await readContent(it)).text());$('#fNome').value=d.nome||'';$('#fEnd').value=d.endereco||'';$('#fTel').value=d.telefone||'';$('#fObs').value=d.obs||'';$('#fmSt').textContent='Salvo'}catch(e){$('#fmSt').textContent=e.message}}
+  if(it){try{const d=JSON.parse(await (await readContent(it)).text());$('#fNome').value=d.nome||'';$('#fEnd').value=d.endereco||'';$('#fTel').value=d.telefone||'';$('#fObs').value=d.obs||'';fmSnap=JSON.stringify(fmF());$('#fmSt').textContent='Salvo'}catch(e){$('#fmSt').textContent=e.message}}
   fmLinks();bellState();if(!it)setTimeout(()=>$('#fNome').focus(),60)}
 async function saveForm(){clearTimeout(fmTimer);if(!fmOpen)return;const f=fmF();
   if(!f.nome){if(fmItem||f.endereco||f.telefone||f.obs)$('#fmSt').textContent='Digite o nome para salvar';return false}
+  if(fmItem&&fmSnap===JSON.stringify(f)){$('#fmSt').textContent='Salvo';return true}
   if(!fmItem){fmItem={id:uid(),kind:'form',parentId:fmParent,name:uniqueName(fmParent,f.nome),mime:'application/json',created:Date.now()};items.set(fmItem.id,fmItem)}
   else if(fmItem.name!==f.nome)fmItem.name=uniqueName(fmItem.parentId,f.nome,fmItem.id);
   const s=JSON.stringify(f);fmItem.size=s.length;fmItem.updated=Date.now();
-  try{await writeContent(fmItem,new Blob([s],{type:'application/json'}));await saveMeta(fmItem);$('#fmSt').textContent='Salvo';$('#fmTitle').value=fmItem.name;if(!$('#fmInfo').textContent)$('#fmInfo').textContent='Criada em '+fmtDate(fmItem.created);return true}
+  try{await writeContent(fmItem,new Blob([s],{type:'application/json'}));await saveMeta(fmItem);fmSnap=s;$('#fmSt').textContent='Salvo';$('#fmTitle').value=fmItem.name;if(!$('#fmInfo').textContent)$('#fmInfo').textContent='Criada em '+fmtDate(fmItem.created);return true}
   catch(e){$('#fmSt').textContent='Não salvou: '+e.message;return false}}
 async function closeForm(skip){if(!skip)await saveForm();fmOpen=false;fmItem=null;$('#fm').classList.remove('on');render()}
 async function shareItem(it){try{const t=await (await readContent(it)).text();if(it.kind==='form')shareAny(fmText(JSON.parse(t)).replace(/\*/g,''),it.name);else{const d=document.createElement('div');d.innerHTML=sanitize(t);shareAny(it.name+'\n\n'+d.innerText,it.name)}}catch(e){toast(e.message)}}
@@ -873,6 +879,225 @@ $('#list').addEventListener('click',e=>{if(pressT==='done'){pressT=null;e.stopIm
 $('#list').addEventListener('contextmenu',e=>{const c=e.target.closest('.card');if(c)e.preventDefault()});
 let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(edOpen)saveNote();if(fmOpen)saveForm()}else if(autolock&&hiddenAt&&Date.now()-hiddenAt>120000&&keys.size){lockAll();toast('Pastas protegidas bloqueadas por segurança')}});
 
+/* ---------- sincronização por pasta (celular, tablet e notebook) ---------- */
+/* A pasta sincronizada espelha o app: pastas e arquivos de verdade, com os mesmos nomes.
+   Cada aparelho lembra como estava na última sincronização ("base"), e assim sabe
+   o que mudou aqui, o que mudou na pasta e o que foi apagado. */
+const FS_ROOT_NAME='Organizador',MARK='.organizador-sync',LOCKFILE='.cofre.json',TRASH='.lixeira';
+let fsHold=0,fsOn=pref('fsync',false),fsBusy=false,fsT=null,fsAgain=false,fsDir=null,fsLast=pref('fsyncLast',0),fsNote='';
+const utf=new TextDecoder();
+const joinP=(a,b)=>a?a+'/'+b:b,dirOf=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')):'',baseOf=p=>p.slice(p.lastIndexOf('/')+1),depth=p=>p.split('/').length;
+const ignored=n=>(n.startsWith('.')&&n!==LOCKFILE)||/^~\$|\.tmp$|\.crswap$|^desktop\.ini$|^thumbs\.db$/i.test(n);
+const sameBytes=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+
+/* --- acesso à pasta: Android (nativo) ou Chrome/Edge no computador --- */
+const nativeFs={
+  async ready(){return !!(Android.syncRoot&&Android.hasAllFiles()&&Android.syncRoot())},
+  async list(){const r=JSON.parse(Android.syncList());if(r.error)throw new Error(r.error);return r.entries},
+  async read(p){const r=await fetch('/phone/'+phB64(Android.syncRoot()+'/'+p),{cache:'no-store'});if(!r.ok)throw new Error('Não foi possível ler '+p);return new Uint8Array(await r.arrayBuffer())},
+  async write(p,u8){const id=Android.begin(baseOf(p),'');for(let o=0;o<u8.length;o+=393216)Android.chunk(id,b64(u8.subarray(o,o+393216)));const r=Android.syncWrite(id,p);if(!r.startsWith('ok:'))throw new Error(r.replace(/^erro:/,''));const[size,mtime]=r.slice(3).split(',').map(Number);return{size,mtime}},
+  async mkdir(p){const r=Android.syncMkdir(p);if(!r.startsWith('ok'))throw new Error(r.replace(/^erro:/,''))},
+  async remove(p){Android.syncRemove(p)}};
+async function webDir(path,create){let d=fsDir;for(const part of path.split('/').filter(Boolean))d=await d.getDirectoryHandle(part,{create});return d}
+const webFs={
+  async ready(){return !!fsDir&&(await fsDir.queryPermission({mode:'readwrite'}))==='granted'},
+  async list(){const out=[],walk=async(d,pre)=>{for await(const[name,h]of d.entries()){if(ignored(name)&&name!==MARK)continue;const p=joinP(pre,name);
+      if(h.kind==='directory'){out.push({path:p,dir:true,size:0,mtime:0});await walk(h,p)}else{const f=await h.getFile();out.push({path:p,dir:false,size:f.size,mtime:f.lastModified})}}};await walk(fsDir,'');return out},
+  async read(p){const d=await webDir(dirOf(p));return new Uint8Array(await(await(await d.getFileHandle(baseOf(p))).getFile()).arrayBuffer())},
+  async write(p,u8){const d=await webDir(dirOf(p),true),h=await d.getFileHandle(baseOf(p),{create:true}),w=await h.createWritable();await w.write(u8);await w.close();const f=await h.getFile();return{size:f.size,mtime:f.lastModified}},
+  async mkdir(p){await webDir(p,true)},
+  async remove(p){try{const d=await webDir(dirOf(p));await d.removeEntry(baseOf(p))}catch{}}};
+const fsA=()=>window.__fsAdapter||(NATIVE?nativeFs:webFs);
+const fsSupported=()=>!!window.__fsAdapter||(NATIVE?!!Android.syncRoot:!!window.showDirectoryPicker);
+/* no computador, a pasta escolhida fica guardada para a próxima vez */
+function handleDB(){return new Promise((res,rej)=>{const r=indexedDB.open('organizador-pasta',1);r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function saveHandle(h){const d=await handleDB(),t=d.transaction('h','readwrite');t.objectStore('h').put(h,'dir');await txDone(t)}
+async function loadHandle(){try{const d=await handleDB();return await new Promise(res=>{const r=d.transaction('h').objectStore('h').get('dir');r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null)})}catch{return null}}
+
+/* --- nomes no disco --- */
+const diskSafe=n=>(String(n).replace(/[\\/:*?"<>|\u0000-\u001f]/g,' ').replace(/\s+/g,' ').replace(/^[ .]+|[ .]+$/g,'')||'Sem nome').slice(0,120);
+const suffixOf=i=>i.kind==='folder'?'':((i.kind==='note'||i.kind==='form')?'.html':'')+(lockOf(i)?'.cofre':'');
+/* garante que dois itens nunca disputem o mesmo nome na pasta (o Windows não diferencia maiúsculas) */
+async function normalizeNames(){const taken=new Map();
+  for(const it of[...items.values()].sort((a,b)=>(a.created||0)-(b.created||0))){
+    const set=taken.get(it.parentId??'')||new Set();taken.set(it.parentId??'',set);
+    let name=diskSafe(it.name);const m=it.kind==='file'?/^(.*?)(\.[^.]+)?$/.exec(name):[0,name,''],suf=suffixOf(it);
+    for(let n=2;set.has((name+suf).toLowerCase());n++)name=`${m[1]} (${n})${m[2]||''}`;
+    set.add((name+suf).toLowerCase());if(name!==it.name){it.name=name;await saveMeta(it)}}}
+const pathOf=it=>[...chain(it.parentId).map(f=>f.name),it.name+suffixOf(it)].join('/');
+
+/* --- formato dos arquivos na pasta --- */
+const wrap=(mark,title,body)=>`<!DOCTYPE html>\n<!-- organizador:${mark} -->\n<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{font:16px/1.6 Arial,sans-serif;max-width:760px;margin:32px auto;padding:0 18px}td,th{text-align:left;vertical-align:top;padding:4px 10px 4px 0}</style></head><body>\n${body}\n</body></html>\n`;
+async function diskBytes(it){let r=await dbGet('data',it.id);const L=lockOf(it);
+  if(L&&!(r&&r.iv)){if(!keys.has(L.id))throw new Error('desbloqueie a pasta com senha');await writeContent(it,new Blob([r?r.buf:''],{type:r?r.type:it.mime||''}));await saveMeta(it);r=await dbGet('data',it.id)}
+  const raw=new Uint8Array(r?r.buf:new ArrayBuffer(0));
+  if(r&&r.iv){const head=enc.encode(JSON.stringify({kind:it.kind,mime:r.type||it.mime||'',iv:b64(r.iv),lock:L.lock})),out=new Uint8Array(8+head.length+raw.length);
+    out.set(enc.encode('ORG1'));new DataView(out.buffer).setUint32(4,head.length);out.set(head,8);out.set(raw,8+head.length);return out}
+  if(it.kind==='note')return enc.encode(wrap('nota',it.name,utf.decode(raw)));
+  if(it.kind==='form'){let f={};try{f=JSON.parse(utf.decode(raw))}catch{}const row=(k,v)=>v?`<tr><th>${k}</th><td>${esc(v).replace(/\n/g,'<br>')}</td></tr>`:'';
+    return enc.encode(wrap('ficha',it.name,`<h2>${esc(f.nome||it.name)}</h2><table>${row('Endereço',f.endereco)}${row('Telefone',f.telefone)}${row('Observações',f.obs)}</table>\n<script type="application/json" id="ficha">${JSON.stringify(f).replace(/</g,'\\u003c')}<\/script>`))}
+  return raw}
+function parseDisk(u8,fileName){
+  if(u8.length>8&&utf.decode(u8.subarray(0,4))==='ORG1'){const n=new DataView(u8.buffer,u8.byteOffset).getUint32(4),h=JSON.parse(utf.decode(u8.subarray(8,8+n)));
+    let name=fileName.replace(/\.cofre$/i,'');if(h.kind!=='file')name=name.replace(/\.html$/i,'');return{kind:h.kind,name,mime:h.mime,lock:h.lock,iv:unb64(h.iv),buf:u8.slice(8+n)}}
+  const head=utf.decode(u8.subarray(0,80)),mk=/^\uFEFF?<!DOCTYPE html>\r?\n<!-- organizador:(nota|ficha) -->/.exec(head);
+  if(mk&&/\.html$/i.test(fileName)){const t=utf.decode(u8),name=fileName.replace(/\.html$/i,'');
+    if(mk[1]==='nota'){const a=t.indexOf('<body>'),b=t.lastIndexOf('</body>');if(a>=0&&b>a)return{kind:'note',name,mime:'text/html',buf:enc.encode(t.slice(a+6,b).replace(/^\r?\n|\r?\n$/g,''))}}
+    else{const m=/<script type="application\/json" id="ficha">([\s\S]*?)<\/script>/.exec(t);if(m){try{return{kind:'form',name,mime:'application/json',buf:enc.encode(JSON.stringify(JSON.parse(m[1])))}}catch{}}}}
+  return{kind:'file',name:fileName,mime:MIME[extOf(fileName)]||'application/octet-stream',buf:u8.slice()}}
+const localSig=it=>it.kind==='folder'?(it.lock?JSON.stringify(it.lock):''):String(it.cv||it.updated||it.created);
+
+/* --- passar da pasta para o app e do app para a pasta --- */
+async function ensureFolder(path,made){if(!path)return null;if(made.has(path))return made.get(path);
+  const par=await ensureFolder(dirOf(path),made),name=baseOf(path);
+  let f=kids(par).find(i=>i.kind==='folder'&&i.name.toLowerCase()===name.toLowerCase());
+  if(!f){f={id:uid(),kind:'folder',parentId:par,name,created:Date.now(),updated:Date.now()};await saveMeta(f)}
+  made.set(path,f.id);return f.id}
+/* devolve o item criado/atualizado, ou null se precisa da senha (ou a senha ainda não chegou) */
+async function applyRemote(p,u8,old,made){const x=parseDisk(u8,baseOf(p)),parent=await ensureFolder(dirOf(p),made);
+  const it=old||{id:uid(),parentId:parent,created:Date.now()};
+  let dest=parent,L=lockOf({...it,kind:x.kind,parentId:parent});
+  if(x.iv&&!L)return null;
+  if(x.iv&&x.lock&&x.lock.salt!==L.lock.salt){/* gravado com a senha anterior: guardar à parte, com aquela senha */const f=await oldLockFolder(L,x.lock);dest=f.id;L=f}
+  let rec={buf:x.buf.buffer,type:x.mime};
+  if(x.iv)rec={iv:x.iv,buf:x.buf.buffer,type:x.mime};
+  else if(L){const key=keys.get(L.id);if(!key)return null;const iv=crypto.getRandomValues(new Uint8Array(12));rec={iv,buf:await crypto.subtle.encrypt({name:'AES-GCM',iv},key,x.buf),type:x.mime}}
+  Object.assign(it,{kind:x.kind,parentId:dest,name:x.name,mime:x.mime,size:x.iv?Math.max(0,x.buf.length-16):x.buf.length,updated:Date.now(),cv:uid()});
+  await dbPut('data',rec,it.id);await saveMeta(it);return it}
+async function oldLockFolder(cur,lock){let f=[...items.values()].find(i=>i.kind==='folder'&&i!==cur&&i.lock&&i.lock.salt===lock.salt);if(f)return f;
+  f={id:uid(),kind:'folder',parentId:cur.parentId,name:uniqueName(cur.parentId,cur.name+' (senha anterior)'),lock,created:Date.now(),updated:Date.now()};await saveMeta(f);return f}
+async function toTrash(rel,u8){const d=new Date(),s=`${ymd(d)} ${pad2(d.getHours())}h${pad2(d.getMinutes())}m${pad2(d.getSeconds())}`;await fsA().write(`${TRASH}/${s}/${rel}`,u8)}
+async function dropLocal(id){await dbDel('items',id);await dbDel('data',id);items.delete(id);keys.delete(id)}
+
+async function runSync(){
+  const A=fsA();await normalizeNames();
+  let list=await A.list();
+  let base=(await dbGet('data','__sync'))||{};
+  /* pasta nova, trocada ou esvaziada por fora: nunca apagar nada, só juntar */
+  if(!list.some(e=>e.path===MARK)){base={};await A.write(MARK,enc.encode('Pasta de sincronização do Organizador. Não apague.\n'))}
+  const R=new Map(list.filter(e=>e.path!==MARK&&!e.path.split('/').some((n,i,a)=>ignored(n))).map(e=>[e.path,e]));
+  const made=new Map(),res={up:0,down:0,del:0,wait:0,conf:0};
+  let L=new Map();const rebuild=()=>{L=new Map([...items.values()].map(i=>[pathOf(i),i]))};rebuild();
+  const liveIds=()=>new Set(items.keys());
+
+  /* quantas exclusões viriam? se for muita coisa, perguntar antes */
+  const ids=liveIds(),files=Object.entries(base).filter(([,b])=>!b.dir);
+  const gone=files.filter(([p,b])=>(!L.has(p)&&!ids.has(b.id)&&R.has(p))||(L.has(p)&&!R.has(p))).length;
+  if(gone>10&&gone>files.length/2&&!await confirmBox('Muitos itens apagados',`A sincronização vai apagar ${gone} arquivos. Deseja continuar?`,'Continuar',1))throw new Error('Sincronização cancelada');
+
+  /* 1. pastas (e suas senhas) */
+  const lockPaths=p=>joinP(p,LOCKFILE);
+  const readLock=async p=>{if(!R.has(lockPaths(p)))return'';try{return JSON.stringify(JSON.parse(utf.decode(await A.read(lockPaths(p)))).lock)}catch{return null}};
+  const writeLock=async(p,sig)=>{if(sig){await A.write(lockPaths(p),enc.encode(JSON.stringify({lock:JSON.parse(sig)})));R.set(lockPaths(p),{path:lockPaths(p)})}else if(R.has(lockPaths(p))){await A.remove(lockPaths(p));R.delete(lockPaths(p))}};
+  const dirs=new Set([...[...R.values()].filter(e=>e.dir).map(e=>e.path),...[...L].filter(([,i])=>i.kind==='folder').map(([p])=>p),...Object.keys(base).filter(p=>base[p].dir)]);
+  const goneDirs=[];
+  for(const p of[...dirs].sort((a,b)=>depth(a)-depth(b))){
+    rebuild();const it=L.get(p),r=R.get(p),b=base[p];
+    if(it&&it.kind!=='folder')continue;
+    if(it&&r){const mine=localSig(it),theirs=await readLock(p);if(theirs===null)continue;
+      if(mine!==theirs){
+        if(b&&b.sig===theirs)await writeLock(p,mine);
+        else if(b&&b.sig===mine){const inside=[...L].filter(([q,i])=>i.kind!=='folder'&&q.startsWith(p+'/'));
+          const under=inside.filter(([q,i])=>base[q]&&base[q].sig===localSig(i));
+          /* o que mudou aqui e ainda não foi enviado continua com a senha antiga, em uma pasta à parte */
+          if(mine){const held=[];for(const[q,i]of inside)if(!under.some(u=>u[1]===i)&&lockOf(i)===it)held.push(i);
+            if(held.length){const f=await oldLockFolder(it,it.lock);for(const i of held){i.parentId=f.id;i.name=uniqueName(f.id,i.name,i.id);await saveMeta(i)}res.conf++}}
+          if(theirs)it.lock=JSON.parse(theirs);else delete it.lock;keys.delete(it.id);await saveMeta(it);
+          for(const[q,i]of under){const nq=pathOf(i);base[nq]={id:i.id,sig:localSig(i),size:-1,mtime:0,pend:1};if(nq!==q)delete base[q]}}
+        else if(!b&&!theirs)await writeLock(p,mine);
+        else if(!b&&!mine){if(!kids(it.id).length){it.lock=JSON.parse(theirs);await saveMeta(it)}else{it.name=it.name+' (deste aparelho)';await saveMeta(it);const t=await ensureFolder(p,made),f=items.get(t);f.lock=JSON.parse(theirs);await saveMeta(f);res.conf++}}
+        else{it.name=it.name+' (deste aparelho)';await saveMeta(it);const t=await ensureFolder(p,made),f=items.get(t);if(theirs)f.lock=JSON.parse(theirs);await saveMeta(f);res.conf++}}
+      const f=items.get(made.get(p))||it;rebuild();const now=L.get(p)||f;base[p]={dir:1,id:now.id,sig:localSig(now)}}
+    else if(it&&!r){if(b&&b.sig===localSig(it))goneDirs.push({p,side:'local',id:it.id});
+      else{await A.mkdir(p);await writeLock(p,localSig(it));base[p]={dir:1,id:it.id,sig:localSig(it)}}}
+    else if(!it&&r){if(b&&!items.has(b.id))goneDirs.push({p,side:'disk'});else if(b){goneDirs.push({p,side:'disk'})}
+      else{const id=await ensureFolder(p,made),f=items.get(id),s=await readLock(p);if(s){f.lock=JSON.parse(s);await saveMeta(f)}base[p]={dir:1,id,sig:localSig(f)}}}
+    else delete base[p]}
+
+  /* 2. arquivos, notas e fichas */
+  rebuild();
+  const all=new Set([...[...R.values()].filter(e=>!e.dir&&baseOf(e.path)!==LOCKFILE).map(e=>e.path),...[...L].filter(([,i])=>i.kind!=='folder').map(([p])=>p),...Object.keys(base).filter(p=>!base[p].dir)]);
+  const stamp=e=>({size:e.size,mtime:e.mtime});
+  for(const p of[...all].sort()){
+    let it=L.get(p);if(it&&it.kind==='folder')it=null;
+    const r=R.get(p)&&!R.get(p).dir?R.get(p):null,b=base[p]&&!base[p].dir?base[p]:null;
+    try{
+      const lc=it&&(!b||b.sig!==localSig(it)),rc=r&&(!b||b.size!==r.size||b.mtime!==r.mtime);
+      const push=async()=>{const u=await diskBytes(it),s=await A.write(p,u);base[p]={id:it.id,sig:localSig(it),...s};res.up++};
+      const pull=async old=>{const u=await A.read(p),n=await applyRemote(p,u,old,made);if(!n){res.wait++;return}
+        const want=pathOf(n);
+        if(want!==p){/* arquivo comum posto numa pasta com senha: guardar criptografado */const s=await A.write(want,await diskBytes(n));await A.remove(p);delete base[p];base[want]={id:n.id,sig:localSig(n),...s}}
+        else base[p]={id:n.id,sig:localSig(n),...stamp(r)};res.down++};
+      if(it&&r){
+        if(!lc&&!rc)continue;
+        if(lc&&!rc)await push();
+        else if(rc&&!lc)await pull(it);
+        else{const u=await A.read(p);
+          if(sameBytes(u,await diskBytes(it)))base[p]={id:it.id,sig:localSig(it),...stamp(r)};
+          else{const m=it.kind==='file'?/^(.*?)(\.[^.]+)?$/.exec(it.name):[0,it.name,''],d=new Date();
+            it.name=`${m[1]} (conflito ${pad2(d.getDate())}-${pad2(d.getMonth()+1)} ${pad2(d.getHours())}h${pad2(d.getMinutes())})${m[2]||''}`;await saveMeta(it);res.conf++;
+            const cp=pathOf(it),s=await A.write(cp,await diskBytes(it));base[cp]={id:it.id,sig:localSig(it),...s};delete base[p];await pull(null)}}}
+      else if(it){
+        if(b&&b.pend&&!lc){res.wait++;continue}
+        if(b&&!lc){/* apagado na pasta (outro aparelho) */await toTrash(p,await diskBytes(it));await dropLocal(it.id);delete base[p];res.del++}
+        else await push()}
+      else if(r){
+        if(b&&!rc){/* apagado, renomeado ou movido neste aparelho */if(!items.has(b.id))await toTrash(p,await A.read(p));await A.remove(p);delete base[p];res.del++}
+        else await pull(null)}
+      else delete base[p];
+    }catch(e){fsNote=`${baseOf(p)}: ${e.message}`;res.wait++}}
+
+  /* 3. pastas apagadas, das mais fundas para as de cima, só se ficaram vazias */
+  list=await A.list();
+  for(const g of goneDirs.sort((a,b)=>depth(b.p)-depth(a.p))){
+    if(g.side==='local'){const f=items.get(g.id);if(f&&!kids(f.id).length){await dropLocal(f.id);delete base[g.p];res.del++}else if(f){await A.mkdir(g.p);await writeLock(g.p,localSig(f))}}
+    else{const inside=list.filter(e=>dirOf(e.path)===g.p&&e.path!==joinP(g.p,LOCKFILE));
+      if(!inside.length){await A.remove(joinP(g.p,LOCKFILE));await A.remove(g.p);delete base[g.p];list=list.filter(e=>e.path!==g.p)}
+      else{const id=await ensureFolder(g.p,made);base[g.p]={dir:1,id,sig:localSig(items.get(id))}}}}
+
+  await dbPut('data',base,'__sync');return res}
+
+const fsIdle=()=>!edOpen&&!fmOpen&&!selMode&&!document.querySelector('.ov')&&!inboxBusy;
+async function syncNow(manual){
+  if(!fsOn||!fsSupported())return;
+  if(fsHold)return;
+  if(fsBusy||!fsIdle()){fsAgain=true;if(!manual)return;if(fsBusy)return}
+  fsBusy=true;let res=null;
+  try{if(!await fsA().ready()){fsNote=NATIVE?'Falta permitir o acesso aos arquivos':'Toque em Conectar pasta';fsBar();return}
+    fsNote='';res=await runSync();fsLast=Date.now();setPref('fsyncLast',fsLast);
+    if(cur&&!items.has(cur))cur=null;
+    if(res.up+res.down+res.del+res.conf)render();
+    if(res.conf)toast(`${res.conf} conflito(s): as duas versões foram guardadas`,5000);
+    else if(manual)toast(res.wait?`Sincronizado. ${res.wait} item(ns) esperando: desbloqueie as pastas com senha`:'Tudo sincronizado',3500)}
+  catch(e){fsNote=e.message;if(manual)toast('Não sincronizou: '+e.message,5000)}
+  finally{fsBusy=false;fsBar()}
+  return res}
+function folderSyncSoon(){if(!fsOn||fsBusy)return;clearTimeout(fsT);fsT=setTimeout(syncNow,2500)}
+/* no computador o navegador pede um clique para liberar a pasta */
+function fsBar(){let b=$('#fsBar');const need=!NATIVE&&fsSupported()&&!window.__fsAdapter&&(!fsOn||fsNote==='Toque em Conectar pasta');
+  if(!need){b?.remove();return}
+  if(!b){b=document.createElement('div');b.id='fsBar';b.style.cssText='display:flex;justify-content:center;padding:8px';b.innerHTML='<button class="btn pri">Conectar a pasta sincronizada</button>';$('#main').before(b);b.firstChild.onclick=connectFolder}}
+async function connectFolder(){
+  try{if(fsOn&&fsDir&&(await fsDir.requestPermission({mode:'readwrite'}))==='granted'){fsNote='';return syncNow(true)}
+    const h=await window.showDirectoryPicker({id:'organizador',mode:'readwrite'});
+    fsDir=h;await saveHandle(h);await dbDel('data','__sync');fsOn=true;setPref('fsync',true);fsNote='';await syncNow(true)}
+  catch(e){if(e.name!=='AbortError')toast('Não foi possível abrir a pasta: '+e.message,5000)}}
+async function syncDialog(){
+  if(!fsSupported()){await modal({title:'Sincronização',cancel:'Fechar',actions:[],body:'<p>Este navegador não consegue sincronizar. No computador, abra o Organizador no <b>Google Chrome</b> ou no <b>Microsoft Edge</b>.</p>'});return}
+  const where=NATIVE?`Documentos/${FS_ROOT_NAME}`:(fsDir?fsDir.name:'nenhuma pasta escolhida');
+  const info=`<p>Pasta: <b>${esc(where)}</b></p><p>Situação: <b>${fsOn?'Ligada':'Desligada'}</b>${fsOn&&fsLast?' · última às '+new Date(fsLast).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}</p>${fsNote?`<p>${esc(fsNote)}</p>`:''}${fsOn?'':'<p>Antes de ligar, faça um <b>backup</b> pelo menu. Depois use o Syncthing para manter essa pasta igual nos aparelhos.</p>'}<p>Nas pastas com senha o conteúdo vai criptografado; os nomes dos arquivos ficam visíveis.</p>`;
+  const r=await modal({title:'Sincronização',cancel:'Fechar',body:info,actions:fsOn?[{id:'now',label:'Sincronizar agora',primary:1},...(NATIVE?[]:[{id:'pick',label:'Trocar pasta'}]),{id:'off',label:'Desligar'}]:[{id:'on',label:NATIVE?'Ligar':'Escolher pasta',primary:1}]});
+  if(!r)return;
+  if(r.action==='off'){fsOn=false;setPref('fsync',false);fsNote='';fsBar();toast('Sincronização desligada. Nada foi apagado.')}
+  else if(r.action==='now'){if(!NATIVE&&!window.__fsAdapter)await connectFolder();else await syncNow(true)}
+  else if(!NATIVE&&!window.__fsAdapter){if(r.action==='pick'){fsOn=false;fsDir=null}await connectFolder()}
+  else{if(NATIVE&&!Android.hasAllFiles()){Android.requestAllFiles();toast('Permita o acesso aos arquivos e toque em Ligar de novo',5000);return}
+    await dbDel('data','__sync');fsOn=true;setPref('fsync',true);await syncNow(true)}}
+async function fsStart(){if(!NATIVE&&!window.__fsAdapter)fsDir=await loadHandle();
+  setInterval(()=>{if(!document.hidden)syncNow()},15000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(syncNow,600)});
+  fsBar();await syncNow();fsBar()}
+
 /* ---------- início ---------- */
 async function seed(){const now=Date.now(),mk=(name,parentId,extra={})=>{const it={id:uid(),kind:'folder',parentId,name,created:now,updated:now,...extra};items.set(it.id,it);return it};
   const trab=mk('Trabalho',null),pess=mk('Pessoal',null);mk('Relatórios',trab.id);mk('Contratos',trab.id);mk('Receitas',pess.id);
@@ -883,8 +1108,8 @@ async function seed(){const now=Date.now(),mk=(name,parentId,extra={})=>{const i
   for(const it of items.values())await dbPut('items',it);keys.delete(cofre.id);setPref('seeded',true)}
 (async()=>{try{idb=await openDB()}catch{idb=null;toast('Este navegador não permite salvar dados — tudo será perdido ao fechar.',6000)}
   try{for(const it of await dbAll('items'))items.set(it.id,it)}catch{}
-  if(!items.size&&!pref('seeded',false))try{await seed()}catch{}
-  render();setTimeout(getDL,1500);
+  if(!items.size&&!pref('seeded',false)&&(NATIVE||location.protocol!=='file:'||window.__seed))try{await seed()}catch{}
+  render();setTimeout(getDL,1500);setTimeout(fsStart,NATIVE?900:100);
   if(NATIVE){syncReminders();setTimeout(incoming,300);try{const o=Android.takePendingOpen&&Android.takePendingOpen();if(o)window.__openItem(o)}catch{}}})();
 }
 </script>
