@@ -333,6 +333,7 @@ async function nativeSend(blob,name,action){const id=Android.begin(name,blob.typ
   return Android.finish(id,action)}
 async function saveFile(name,blob){
   if(NATIVE){try{const r=await nativeSend(blob,name,'save');if(r.startsWith('ok:')){toast('Salvo em '+r.slice(3),4000);return true}toast(r.replace(/^erro:/,''),4500)}catch(e){toast('Não foi possível salvar: '+e.message,4500)}return false}
+  if(window.__desktop&&window.__desktop.save){try{const p=await window.__desktop.save(name,new Uint8Array(await blob.arrayBuffer()));if(!p){toast('Download cancelado.');return false}toast('Salvo em '+p,4000);return true}catch(e){toast('Não foi possível salvar: '+e.message,4500);return false}}
   const d=await getDL();if(!d){toast('Baixar não está disponível nesta tela. Abra o organizador no navegador.',4500);return false}
   if(!ALLOWED.test(extOf(name))){const ok=await confirmBox('Baixar compactado?','Este tipo de arquivo só pode sair daqui dentro de um .zip. Ele será compactado sem perder nada.','Baixar .zip');if(!ok)return false;blob=await zipOne(name,blob);name=name+'.zip'}
   try{await d.save({filename:name,data:blob});toast('Arquivo enviado para o celular');return true}
@@ -418,7 +419,7 @@ async function move(it){const d=await pickFolder(`Mover “${it.name}” para…
 async function organize(fid){if(fid&&!accessible(fid))return;const loose=kids(fid).filter(i=>i.kind==='file');if(!loose.length){toast('Não há arquivos soltos para organizar nesta pasta.');return}
   toast('Organizando…',0);for(const it of loose){const d=await folderNamed(fid,catOf(it.name,it.mime)[0]);await moveItem(it,d.id)}toast(`${loose.length} arquivo${loose.length>1?'s':''} organizado${loose.length>1?'s':''} por tipo`);render()}
 async function itemMenu(id){const it=items.get(id);if(!it)return;const o=[{id:'open',label:'Abrir',icon:it.kind==='folder'?'folder':'note'}];
-  if(it.kind==='file'&&NATIVE)o.push({id:'ext',label:'Abrir com app do celular',icon:'note',note:'PDF, Word, Excel…'});
+  if(it.kind==='file'&&(NATIVE||window.__desktop))o.push({id:'ext',label:'Abrir com app do '+APARELHO,icon:'note',note:'PDF, Word, Excel…'});
   if(it.kind==='file')o.push({id:'dl',label:'Baixar no '+APARELHO,icon:'dl'},{id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'});
   if(it.kind==='note'||it.kind==='form')o.push({id:'wa',label:'Enviar pelo WhatsApp',icon:'wa'},{id:'share',label:'Compartilhar com outro app',icon:'move'});
   if(it.kind==='file'&&NATIVE)o.push({id:'share',label:'Compartilhar com outro app',icon:'move',note:'Gmail, Drive…'});
@@ -846,13 +847,14 @@ async function openViewer(it){vwItem=it;$('#vTitle').value=it.name;$('#vMeta').t
   if(/^image\//.test(m))V.innerHTML=`<img src="${vwUrl}" alt="${esc(it.name)}">`;
   else if(/^video\//.test(m))V.innerHTML=`<video src="${vwUrl}" controls playsinline></video>`;
   else if(/^audio\//.test(m))V.innerHTML=`<svg class="sh" viewBox="0 0 48 60" style="width:96px;height:120px"><use href="#i-file"/></svg><br><audio src="${vwUrl}" controls style="width:100%;max-width:520px;margin-top:16px"></audio>`;
-  else if(NATIVE&&!/^(image|video|audio)\//.test(m)&&!isText(it)){const c=catOf(it.name,m);V.innerHTML=`<div class="ico" style="width:120px;height:150px"><svg class="sh" viewBox="0 0 48 60" style="width:120px;height:150px"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]};font-size:14px;bottom:18px;left:10px">${esc((extOf(it.name)||'arq').toUpperCase())}</b></div><p class="vinfo">Este arquivo abre no app do celular (leitor de PDF, Word, Excel…).</p><button class="btn pri" id="vOpenBig" style="margin-top:10px">${ic('note')}Abrir com app do celular</button>`;$('#vOpenBig').onclick=()=>openExternal(it)}
+  else if((NATIVE||window.__desktop)&&!/^(image|video|audio)\//.test(m)&&!isText(it)&&!(window.__desktop&&m==='application/pdf')){const c=catOf(it.name,m);V.innerHTML=`<div class="ico" style="width:120px;height:150px"><svg class="sh" viewBox="0 0 48 60" style="width:120px;height:150px"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]};font-size:14px;bottom:18px;left:10px">${esc((extOf(it.name)||'arq').toUpperCase())}</b></div><p class="vinfo">Este arquivo abre no app do ${APARELHO} (leitor de PDF, Word, Excel…).</p><button class="btn pri" id="vOpenBig" style="margin-top:10px">${ic('note')}Abrir com app do ${APARELHO}</button>`;$('#vOpenBig').onclick=()=>openExternal(it)}
   else if(m==='application/pdf')V.innerHTML=`<iframe src="${vwUrl}" title="${esc(it.name)}"></iframe><p class="vinfo">Se o PDF não aparecer, toque em Baixar para abrir no leitor do ${APARELHO}.</p>`;
   else if(isText(it)){const t=await b.text();V.innerHTML=`<pre></pre>`;V.firstChild.textContent=t.slice(0,300000)}
   else{const c=catOf(it.name,m);V.innerHTML=`<div class="ico" style="width:120px;height:150px"><svg class="sh" viewBox="0 0 48 60" style="width:120px;height:150px"><use href="#i-file"/></svg><b class="ext" style="background:${c[1]};font-size:14px;bottom:18px;left:10px">${esc((extOf(it.name)||'arq').toUpperCase())}</b></div><p class="vinfo">Visualização não disponível para este tipo. Baixe para abrir com o app certo do ${APARELHO}.</p>`}}
 function closeViewer(){$('#vw').classList.remove('on');$('#vBody').innerHTML='';if(vwUrl)URL.revokeObjectURL(vwUrl);vwUrl=null;vwItem=null;render()}
 async function shareFileAny(it){try{const r=await nativeSend(await readContent(it),it.name,'share');if(!r.startsWith('ok:'))toast(r.replace(/^erro:/,''))}catch(e){toast(e.message)}}
-async function openExternal(it){if(!NATIVE)return downloadItem(it);try{toast('Abrindo…',0);const b=await readContent(it);const r=await nativeSend(b.type?b:new Blob([b],{type:it.mime}),it.name,'open');toast(r.startsWith('ok:')?'Escolha o app para abrir':r.replace(/^erro:/,''),2500)}catch(e){toast(e.message)}}
+async function openExternal(it){if(!NATIVE&&window.__desktop&&window.__desktop.open){try{toast('Abrindo…',0);const b=await readContent(it);const err=await window.__desktop.open(it.name,new Uint8Array(await new Blob([b]).arrayBuffer()));toast(err||'Aberto no programa do computador',err?4500:2000)}catch(e){toast(e.message)}return}
+  if(!NATIVE)return downloadItem(it);try{toast('Abrindo…',0);const b=await readContent(it);const r=await nativeSend(b.type?b:new Blob([b],{type:it.mime}),it.name,'open');toast(r.startsWith('ok:')?'Escolha o app para abrir':r.replace(/^erro:/,''),2500)}catch(e){toast(e.message)}}
 $('#vOpen').onclick=()=>vwItem&&openExternal(vwItem);
 $('#vBack').onclick=closeViewer;$('#vDl').onclick=()=>vwItem&&downloadItem(vwItem);$('#vWa').onclick=()=>vwItem&&waFile(vwItem);
 $('#vMore').onclick=async()=>{const it=vwItem;if(!it)return;await itemMenu(it.id);if(!items.has(it.id))closeViewer();else $('#vTitle').value=it.name};
