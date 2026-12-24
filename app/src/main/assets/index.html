@@ -300,7 +300,7 @@ const CATS=[['Imagens','#0e9f8e',/^(jpe?g|png|gif|webp|heic|heif|bmp|svg|tiff?)$
 const extOf=n=>{const m=/\.([^.]+)$/.exec(n||'');return m?m[1].toLowerCase():''};
 function catOf(name,mime=''){const e=extOf(name);for(const c of CATS)if(c[2].test(e))return c;
   if(mime.startsWith('image/'))return CATS[0];if(mime.startsWith('video/'))return CATS[1];if(mime.startsWith('audio/'))return CATS[2];return['Outros','#7b7b7b']}
-const MIME={pdf:'application/pdf',txt:'text/plain',md:'text/markdown',csv:'text/csv',json:'application/json',html:'text/html',htm:'text/html',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml',mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',opus:'audio/ogg'};
+const MIME={doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',odt:'application/vnd.oasis.opendocument.text',ods:'application/vnd.oasis.opendocument.spreadsheet',odp:'application/vnd.oasis.opendocument.presentation',rtf:'application/rtf',zip:'application/zip',pdf:'application/pdf',txt:'text/plain',md:'text/markdown',csv:'text/csv',json:'application/json',html:'text/html',htm:'text/html',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml',mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',opus:'audio/ogg'};
 const isText=it=>/^text\//.test(it.mime)||/^(txt|md|csv|json|html?|xml|log|js|css)$/.test(extOf(it.name));
 function uniqueName(pid,name,except){const taken=new Set(kids(pid).filter(i=>i.id!==except).map(i=>i.name.toLowerCase()));if(!taken.has(name.toLowerCase()))return name;
   const m=/^(.*?)(\.[^.]+)?$/.exec(name);for(let n=2;;n++){const c=`${m[1]} (${n})${m[2]||''}`;if(!taken.has(c.toLowerCase()))return c}}
@@ -328,7 +328,8 @@ let dlP=null;const getDL=()=>dlP||(dlP=(window.claude&&window.claude.use)?window
 const ALLOWED=/^(gif|png|jpe?g|webp|mp4|webm|txt|json|md|docx|pptx|epub|csv|ttf|html|svg|pdf|xlsx|zip|ics|mp3|m4a|tiff?|otf|woff2|psd|ai|sketch|fig)$/;
 const NATIVE=!!window.Android;
 const APARELHO=!NATIVE&&!/Android|iPhone|iPad/i.test(navigator.userAgent)?'computador':'celular';if(NATIVE)document.body.classList.add('nat');
-async function nativeSend(blob,name,action){const id=Android.begin(name,blob.type||MIME[extOf(name)]||'');const CH=393216;
+async function nativeSend(blob,name,action){/* arquivos vindos da sincronização podem estar sem tipo: vale a extensão */
+  const tipo=blob.type&&blob.type!=='application/octet-stream'?blob.type:MIME[extOf(name)]||'';const id=Android.begin(name,tipo);const CH=393216;
   for(let o=0;o<blob.size;o+=CH){Android.chunk(id,b64(new Uint8Array(await blob.slice(o,o+CH).arrayBuffer())));if(blob.size>CH*4)toast(`Preparando… ${Math.min(100,Math.round((o+CH)/blob.size*100))}%`,0)}
   return Android.finish(id,action)}
 async function saveFile(name,blob){
