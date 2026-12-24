@@ -72,6 +72,28 @@ const handlers = {
   }
 }
 
+/* só documentos e mídia abrem direto; programas e scripts nunca são executados */
+const OPENABLE = /\.(pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv|md|png|jpe?g|gif|webp|bmp|heic|mp3|m4a|wav|ogg|opus|mp4|mov|mkv|avi|webm|3gp|zip)$/i
+const openDir = () => path.join(app.getPath('temp'), 'organizador-aberto')
+const cleanOpen = () => { try { require('fs').rmSync(openDir(), { recursive: true, force: true }) } catch {} }
+const safeName = n => path.basename(String(n)).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || 'arquivo'
+
+handlers.save = async (name, data) => {
+  const r = await dialog.showSaveDialog(win, { title: 'Salvar arquivo', defaultPath: path.join(app.getPath('downloads'), safeName(name)) })
+  if (r.canceled || !r.filePath) return ''
+  await fs.writeFile(r.filePath, Buffer.from(data))
+  return r.filePath
+}
+handlers.open = async (name, data) => {
+  const n = safeName(name)
+  if (!OPENABLE.test(n)) return 'Este tipo de arquivo não abre direto. Use Baixar.'
+  await fs.mkdir(openDir(), { recursive: true })
+  const out = path.join(await fs.mkdtemp(path.join(openDir(), 'a-')), n)
+  await fs.writeFile(out, Buffer.from(data))
+  const err = await shell.openPath(out)
+  return err ? 'Não há um programa no computador para abrir este arquivo.' : ''
+}
+
 const external = url => { if (/^(https?|mailto|tel):/i.test(url)) shell.openExternal(url) }
 
 function createWindow () {
@@ -92,9 +114,11 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null)
+    cleanOpen()
     await loadRoot()
     for (const [name, fn] of Object.entries(handlers)) ipcMain.handle('fs:' + name, (_e, ...args) => fn(...args))
     createWindow()
   })
   app.on('window-all-closed', () => app.quit())
+  app.on('will-quit', cleanOpen)
 }
