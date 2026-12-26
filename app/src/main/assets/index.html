@@ -1068,9 +1068,10 @@ async function syncNow(manual){
   if(fsBusy||!fsIdle()){fsAgain=true;if(!manual)return;if(fsBusy)return}
   fsBusy=true;let res=null;
   try{if(!await fsA().ready()){fsNote=NATIVE?'Falta permitir o acesso aos arquivos':'Toque em Conectar pasta';fsBar();return}
-    fsNote='';res=await runSync();fsLast=Date.now();setPref('fsyncLast',fsLast);
+    fsNote='';const retrato=()=>[...items.values()].map(i=>i.id+'/'+i.name+'/'+i.parentId+'/'+(i.lock?1:0)).sort().join('|'),antes=retrato();res=await runSync();fsLast=Date.now();setPref('fsyncLast',fsLast);
+    /* pastas novas ou apagadas também precisam aparecer na tela na hora */const mudou=antes!==retrato();
     if(cur&&!items.has(cur))cur=null;
-    if(res.up+res.down+res.del+res.conf)render();
+    if(mudou||res.up+res.down+res.del+res.conf)render();
     if(res.conf)toast(`${res.conf} conflito(s): as duas versões foram guardadas`,5000);
     else if(manual)toast(res.wait?`Sincronizado. ${res.wait} item(ns) esperando: desbloqueie as pastas com senha`:'Tudo sincronizado',3500)}
   catch(e){fsNote=e.message;if(manual)toast('Não sincronizou: '+e.message,5000)}
