@@ -993,6 +993,13 @@ async function lerApagados(A,temMarca){
   if(!temMarca||l.some(x=>!noDisco.has(chaveApagado(x))))await A.write(MARK,enc.encode('Pasta de sincronização do Organizador. Não apague.\n'+l.map(x=>JSON.stringify(x)+'\n').join('')));
   return l}
 
+/* arquivos que o Windows cria sozinho dentro das pastas: não contam como conteúdo, senão a pasta apagada "volta" */
+const LIXO=/^(desktop\.ini|thumbs\.db)$/i;
+async function apagarPasta(A,p,list){
+  const nomes=new Set(['desktop.ini','Thumbs.db',...list.filter(e=>!e.dir&&dirOf(e.path)===p&&LIXO.test(baseOf(e.path))).map(e=>baseOf(e.path))]);
+  for(const n of[...nomes,LOCKFILE])try{await A.remove(joinP(p,n))}catch(e){}
+  try{await A.remove(p)}catch(e){}}
+
 async function runSync(){
   const A=fsA();await normalizeNames();
   let list=await A.list();
@@ -1015,8 +1022,7 @@ async function runSync(){
     try{rebuild();let it=L.get(x.p);const r=R.get(x.p);if(it&&it.created>x.t)continue;
       if(x.dir){
         if(!it||it.kind!=='folder'||kids(it.id).length||[...R.keys()].some(q=>q.startsWith(x.p+'/')&&baseOf(q)!==LOCKFILE))continue;
-        await dropLocal(it.id);if(R.has(joinP(x.p,LOCKFILE))){await A.remove(joinP(x.p,LOCKFILE));R.delete(joinP(x.p,LOCKFILE))}
-        if(r){await A.remove(x.p);R.delete(x.p)}delete base[x.p];res.del++;continue}
+        await dropLocal(it.id);if(r){await apagarPasta(A,x.p,list);R.delete(joinP(x.p,LOCKFILE));R.delete(x.p)}delete base[x.p];res.del++;continue}
       if(it&&it.kind!=='folder'){const u=await diskBytes(it);if(await impressao(u)===x.h){await toTrash(x.p,u);await dropLocal(it.id);delete base[x.p];res.del++;it=null}}
       if(!it&&r&&!r.dir&&r.mtime<=x.t+5000){const u=await A.read(x.p);if(await impressao(u)===x.h){await toTrash(x.p,u);await A.remove(x.p);R.delete(x.p);delete base[x.p];res.del++}}
     }catch(e){fsNote=`${baseOf(x.p)}: ${e.message}`}}
@@ -1086,13 +1092,15 @@ async function runSync(){
     }catch(e){fsNote=`${baseOf(p)}: ${e.message}`;res.wait++}}
 
   /* 3. pastas apagadas, das mais fundas para as de cima, só se ficaram vazias */
-  list=await A.list();
+  list=await A.list();const removidas=[];
   for(const g of goneDirs.sort((a,b)=>depth(b.p)-depth(a.p))){
     if(g.side==='local'){const f=items.get(g.id);if(f&&!kids(f.id).length){await dropLocal(f.id);delete base[g.p];res.del++}else if(f){await A.mkdir(g.p);await writeLock(g.p,localSig(f))}}
-    else{const inside=list.filter(e=>dirOf(e.path)===g.p&&e.path!==joinP(g.p,LOCKFILE));
-      if(!inside.length){await A.remove(joinP(g.p,LOCKFILE));await A.remove(g.p);delete base[g.p];list=list.filter(e=>e.path!==g.p)}
+    else{const inside=list.filter(e=>dirOf(e.path)===g.p&&e.path!==joinP(g.p,LOCKFILE)&&!(!e.dir&&LIXO.test(baseOf(e.path))));
+      if(!inside.length){await apagarPasta(A,g.p,list);removidas.push([g.p,base[g.p]]);delete base[g.p];list=list.filter(e=>e.path!==g.p)}
       else{const id=await ensureFolder(g.p,made);base[g.p]={dir:1,id,sig:localSig(items.get(id))}}}}
 
+  /* se o sistema não deixou remover, lembrar e tentar de novo, em vez de trazer a pasta de volta */
+  if(removidas.length){const ainda=new Set((await A.list()).filter(e=>e.dir).map(e=>e.path));for(const[p,b]of removidas)if(b&&ainda.has(p))base[p]=b}
   await dbPut('data',base,'__sync');return res}
 
 const fsIdle=()=>!edOpen&&!fmOpen&&!selMode&&!document.querySelector('.ov')&&!inboxBusy;
