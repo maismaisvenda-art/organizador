@@ -405,7 +405,7 @@ function lockAll(){keys.clear();if(cur&&!accessible(cur)){let c=null;for(const x
 async function del(it){if(it.kind==='folder')for(const f of[it,...desc(it.id).map(i=>items.get(i))])if(f.kind==='folder'&&f.lock&&!keys.has(f.id)&&!await unlockFolder(f))return;
   const n=it.kind==='folder'?desc(it.id).length:0;
   if(!await confirmBox(`Excluir “${it.name}”?`,n?`A pasta e os ${n} itens dentro dela serão apagados deste aparelho. Isso não pode ser desfeito.`:'O item será apagado deste aparelho. Isso não pode ser desfeito.','Excluir',1))return;
-  for(const id of[it.id,...desc(it.id)]){await dbDel('items',id);await dbDel('data',id);items.delete(id)}syncSoon();render();toast('Excluído')}
+  const ids=[it.id,...desc(it.id)];await marcarApagados(ids);for(const id of ids){await dbDel('items',id);await dbDel('data',id);items.delete(id)}syncSoon();render();toast('Excluído')}
 async function pickFolder(title,exclude,okLabel){const exA=Array.isArray(exclude)?exclude:(exclude?[exclude]:[]),ex=new Set(exA.flatMap(x=>[x,...desc(x)]));let selD;
   const row=(f,d)=>{const off=f&&f.lock&&!keys.has(f.id);return `<label class="${off?'off':''}" style="padding-left:${8+d*18}px"><input type="radio" name="dest" value="${f?f.id:''}" ${off?'disabled':''}><svg class="f" viewBox="0 0 64 52"><use href="#i-folder"/></svg>${f?esc(f.name):'Início'}${f&&f.lock?ic(off?'lock':'unlock','sm'):''}</label>`+(off?'':sorted(kids(f?f.id:null).filter(k=>k.kind==='folder'&&!ex.has(k.id))).map(k=>row(k,d+1)).join(''))};
   for(;;){const r=await modal({title,body:`<p>Pastas com cadeado fechado precisam ser abertas antes.</p><div class="tree">${row(null,0)}</div><button type="button" class="btn" data-a="newf" style="margin-top:10px">${ic('folder')}Nova pasta dentro da escolhida</button>`,actions:[{id:'ok',label:okLabel||'Mover aqui',primary:1}],
@@ -752,7 +752,7 @@ async function bulkDel(){const its=[...sel].map(id=>items.get(id)).filter(Boolea
   for(const it of its)if(it.kind==='folder')for(const f of[it,...desc(it.id).map(i=>items.get(i))])if(f.kind==='folder'&&f.lock&&!keys.has(f.id)&&!await unlockFolder(f))return;
   const tot=its.reduce((a,i)=>a+1+(i.kind==='folder'?desc(i.id).length:0),0);
   if(!await confirmBox(`Excluir ${its.length===1?'1 item':its.length+' itens'}?`,`${tot>its.length?`Incluindo o que está dentro das pastas, ${tot} itens`:'Os itens'} serão apagados deste aparelho. Isso não pode ser desfeito.`,'Excluir',1))return;
-  for(const it of its)for(const id of[it.id,...desc(it.id)]){await dbDel('items',id);await dbDel('data',id);items.delete(id)}
+  const ids=its.flatMap(it=>[it.id,...desc(it.id)]);await marcarApagados(ids);for(const id of ids){await dbDel('items',id);await dbDel('data',id);items.delete(id)}
   syncSoon();setSel(false);toast(`${its.length===1?'1 item excluído':its.length+' itens excluídos'}`)}
 $('#selX').onclick=()=>setSel(false);
 $('#selAll').onclick=()=>{const all=shownIds.length&&shownIds.every(id=>sel.has(id));if(all)sel.clear();else shownIds.forEach(id=>sel.add(id));render()};
@@ -973,12 +973,33 @@ async function oldLockFolder(cur,lock){let f=[...items.values()].find(i=>i.kind=
 async function toTrash(rel,u8){const d=new Date(),s=`${ymd(d)} ${pad2(d.getHours())}h${pad2(d.getMinutes())}m${pad2(d.getSeconds())}`;await fsA().write(`${TRASH}/${s}/${rel}`,u8)}
 async function dropLocal(id){await dbDel('items',id);await dbDel('data',id);items.delete(id);keys.delete(id)}
 
+/* registro das exclusões: assim o que foi apagado não volta, mesmo que um aparelho tenha perdido o histórico.
+   Fica guardado neste aparelho e no arquivo marcador da pasta, que todos os aparelhos leem. */
+const impressao=async u8=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256',u8)));
+const chaveApagado=x=>x.p+'|'+(x.h||'')+'|'+x.t;
+async function marcarApagados(ids){
+  if(!fsOn)return;
+  const l=(await dbGet('data','__apagados'))||[],t=Date.now();
+  for(const id of ids){const it=items.get(id);if(!it)continue;
+    if(it.kind==='folder'){l.push({p:pathOf(it),dir:1,t});continue}
+    try{l.push({p:pathOf(it),h:await impressao(await diskBytes(it)),t})}catch(e){}}
+  await dbPut('data',l,'__apagados')}
+async function lerApagados(A,temMarca){
+  const m=new Map(),noDisco=new Set(),limite=Date.now()-90*864e5;
+  if(temMarca)for(const ln of utf.decode(await A.read(MARK)).split('\n'))if(ln[0]==='{')try{const x=JSON.parse(ln);noDisco.add(chaveApagado(x));m.set(chaveApagado(x),x)}catch(e){}
+  for(const x of(await dbGet('data','__apagados'))||[])m.set(chaveApagado(x),x);
+  const l=[...m.values()].filter(x=>x.t>limite).sort((a,b)=>a.t-b.t).slice(-3000);
+  await dbPut('data',l,'__apagados');
+  if(!temMarca||l.some(x=>!noDisco.has(chaveApagado(x))))await A.write(MARK,enc.encode('Pasta de sincronização do Organizador. Não apague.\n'+l.map(x=>JSON.stringify(x)+'\n').join('')));
+  return l}
+
 async function runSync(){
   const A=fsA();await normalizeNames();
   let list=await A.list();
   let base=(await dbGet('data','__sync'))||{};
   /* pasta nova, trocada ou esvaziada por fora: nunca apagar nada, só juntar */
-  if(!list.some(e=>e.path===MARK)){base={};await A.write(MARK,enc.encode('Pasta de sincronização do Organizador. Não apague.\n'))}
+  const temMarca=list.some(e=>e.path===MARK);if(!temMarca)base={};
+  const apagados=await lerApagados(A,temMarca);
   const R=new Map(list.filter(e=>e.path!==MARK&&!e.path.split('/').some((n,i,a)=>ignored(n))).map(e=>[e.path,e]));
   const made=new Map(),res={up:0,down:0,del:0,wait:0,conf:0};
   let L=new Map();const rebuild=()=>{L=new Map([...items.values()].map(i=>[pathOf(i),i]))};rebuild();
@@ -988,6 +1009,17 @@ async function runSync(){
   const ids=liveIds(),files=Object.entries(base).filter(([,b])=>!b.dir);
   const gone=files.filter(([p,b])=>(!L.has(p)&&!ids.has(b.id)&&R.has(p))||(L.has(p)&&!R.has(p))).length;
   if(gone>10&&gone>files.length/2&&!await confirmBox('Muitos itens apagados',`A sincronização vai apagar ${gone} arquivos. Deseja continuar?`,'Continuar',1))throw new Error('Sincronização cancelada');
+
+  /* 0. aplicar exclusões registradas: só o que é igual ao que foi apagado e não foi criado de novo depois */
+  for(const x of[...apagados].sort((a,b)=>(a.dir?1:0)-(b.dir?1:0)||depth(b.p)-depth(a.p))){
+    try{rebuild();let it=L.get(x.p);const r=R.get(x.p);if(it&&it.created>x.t)continue;
+      if(x.dir){
+        if(!it||it.kind!=='folder'||kids(it.id).length||[...R.keys()].some(q=>q.startsWith(x.p+'/')&&baseOf(q)!==LOCKFILE))continue;
+        await dropLocal(it.id);if(R.has(joinP(x.p,LOCKFILE))){await A.remove(joinP(x.p,LOCKFILE));R.delete(joinP(x.p,LOCKFILE))}
+        if(r){await A.remove(x.p);R.delete(x.p)}delete base[x.p];res.del++;continue}
+      if(it&&it.kind!=='folder'){const u=await diskBytes(it);if(await impressao(u)===x.h){await toTrash(x.p,u);await dropLocal(it.id);delete base[x.p];res.del++;it=null}}
+      if(!it&&r&&!r.dir&&r.mtime<=x.t+5000){const u=await A.read(x.p);if(await impressao(u)===x.h){await toTrash(x.p,u);await A.remove(x.p);R.delete(x.p);delete base[x.p];res.del++}}
+    }catch(e){fsNote=`${baseOf(x.p)}: ${e.message}`}}
 
   /* 1. pastas (e suas senhas) */
   const lockPaths=p=>joinP(p,LOCKFILE);
@@ -1022,8 +1054,10 @@ async function runSync(){
   rebuild();
   const all=new Set([...[...R.values()].filter(e=>!e.dir&&baseOf(e.path)!==LOCKFILE).map(e=>e.path),...[...L].filter(([,i])=>i.kind!=='folder').map(([p])=>p),...Object.keys(base).filter(p=>!base[p].dir)]);
   const stamp=e=>({size:e.size,mtime:e.mtime});
+  let passo=0;
   for(const p of[...all].sort()){
-    let it=L.get(p);if(it&&it.kind==='folder')it=null;
+    if(++passo%25===0)await dbPut('data',base,'__sync');
+    let it=L.get(p);if(it&&(it.kind==='folder'||!items.has(it.id)))it=null;
     const r=R.get(p)&&!R.get(p).dir?R.get(p):null,b=base[p]&&!base[p].dir?base[p]:null;
     try{
       const lc=it&&(!b||b.sig!==localSig(it)),rc=r&&(!b||b.size!==r.size||b.mtime!==r.mtime);
