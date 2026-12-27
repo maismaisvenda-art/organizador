@@ -911,8 +911,8 @@ const webFs={
   async write(p,u8){const d=await webDir(dirOf(p),true),h=await d.getFileHandle(baseOf(p),{create:true}),w=await h.createWritable();await w.write(u8);await w.close();const f=await h.getFile();return{size:f.size,mtime:f.lastModified}},
   async mkdir(p){await webDir(p,true)},
   async remove(p){try{const d=await webDir(dirOf(p));await d.removeEntry(baseOf(p))}catch{}}};
-const fsA=()=>window.__fsAdapter||(NATIVE?nativeFs:webFs);
-const fsSupported=()=>!!window.__fsAdapter||(NATIVE?!!Android.syncRoot:!!window.showDirectoryPicker);
+const fsA=()=>nuvem?nuvemAdapter:window.__fsAdapter||(NATIVE?nativeFs:webFs);
+const fsSupported=()=>nuvem||!!window.__fsAdapter||(NATIVE?!!Android.syncRoot:!!window.showDirectoryPicker);
 /* no computador, a pasta escolhida fica guardada para a próxima vez */
 function handleDB(){return new Promise((res,rej)=>{const r=indexedDB.open('organizador-pasta',1);r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function saveHandle(h){const d=await handleDB(),t=d.transaction('h','readwrite');t.objectStore('h').put(h,'dir');await txDone(t)}
@@ -979,17 +979,17 @@ const impressao=async u8=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256
 const chaveApagado=x=>x.p+'|'+(x.h||'')+'|'+x.t;
 async function marcarApagados(ids){
   if(!fsOn)return;
-  const l=(await dbGet('data','__apagados'))||[],t=Date.now();
+  const l=(await dbGet('data',chaveSync('__apagados')))||[],t=Date.now();
   for(const id of ids){const it=items.get(id);if(!it)continue;
     if(it.kind==='folder'){l.push({p:pathOf(it),dir:1,t});continue}
     try{l.push({p:pathOf(it),h:await impressao(await diskBytes(it)),t})}catch(e){}}
-  await dbPut('data',l,'__apagados')}
+  await dbPut('data',l,chaveSync('__apagados'))}
 async function lerApagados(A,temMarca){
   const m=new Map(),noDisco=new Set(),limite=Date.now()-90*864e5;
   if(temMarca)for(const ln of utf.decode(await A.read(MARK)).split('\n'))if(ln[0]==='{')try{const x=JSON.parse(ln);noDisco.add(chaveApagado(x));m.set(chaveApagado(x),x)}catch(e){}
-  for(const x of(await dbGet('data','__apagados'))||[])m.set(chaveApagado(x),x);
+  for(const x of(await dbGet('data',chaveSync('__apagados')))||[])m.set(chaveApagado(x),x);
   const l=[...m.values()].filter(x=>x.t>limite).sort((a,b)=>a.t-b.t).slice(-3000);
-  await dbPut('data',l,'__apagados');
+  await dbPut('data',l,chaveSync('__apagados'));
   if(!temMarca||l.some(x=>!noDisco.has(chaveApagado(x))))await A.write(MARK,enc.encode('Pasta de sincronização do Organizador. Não apague.\n'+l.map(x=>JSON.stringify(x)+'\n').join('')));
   return l}
 
@@ -1003,7 +1003,7 @@ async function apagarPasta(A,p,list){
 async function runSync(){
   const A=fsA();await normalizeNames();
   let list=await A.list();
-  let base=(await dbGet('data','__sync'))||{};
+  let base=(await dbGet('data',chaveSync('__sync')))||{};
   /* pasta nova, trocada ou esvaziada por fora: nunca apagar nada, só juntar */
   const temMarca=list.some(e=>e.path===MARK);if(!temMarca)base={};
   const apagados=await lerApagados(A,temMarca);
@@ -1062,7 +1062,7 @@ async function runSync(){
   const stamp=e=>({size:e.size,mtime:e.mtime});
   let passo=0;
   for(const p of[...all].sort()){
-    if(++passo%25===0)await dbPut('data',base,'__sync');
+    if(++passo%25===0)await dbPut('data',base,chaveSync('__sync'));
     let it=L.get(p);if(it&&(it.kind==='folder'||!items.has(it.id)))it=null;
     const r=R.get(p)&&!R.get(p).dir?R.get(p):null,b=base[p]&&!base[p].dir?base[p]:null;
     try{
@@ -1101,7 +1101,7 @@ async function runSync(){
 
   /* se o sistema não deixou remover, lembrar e tentar de novo, em vez de trazer a pasta de volta */
   if(removidas.length){const ainda=new Set((await A.list()).filter(e=>e.dir).map(e=>e.path));for(const[p,b]of removidas)if(b&&ainda.has(p))base[p]=b}
-  await dbPut('data',base,'__sync');return res}
+  await dbPut('data',base,chaveSync('__sync'));return res}
 
 const fsIdle=()=>!edOpen&&!fmOpen&&!selMode&&!document.querySelector('.ov')&&!inboxBusy;
 async function syncNow(manual){
@@ -1109,7 +1109,7 @@ async function syncNow(manual){
   if(fsHold)return;
   if(fsBusy||!fsIdle()){fsAgain=true;if(!manual)return;if(fsBusy)return}
   fsBusy=true;let res=null;
-  try{if(!await fsA().ready()){fsNote=NATIVE?'Falta permitir o acesso aos arquivos':'Toque em Conectar pasta';fsBar();return}
+  try{if(!await fsA().ready()){fsNote=nuvem?'Digite de novo a senha da nuvem':NATIVE?'Falta permitir o acesso aos arquivos':'Toque em Conectar pasta';fsBar();return}
     fsNote='';const retrato=()=>[...items.values()].map(i=>i.id+'/'+i.name+'/'+i.parentId+'/'+(i.lock?1:0)).sort().join('|'),antes=retrato();res=await runSync();fsLast=Date.now();setPref('fsyncLast',fsLast);
     /* pastas novas ou apagadas também precisam aparecer na tela na hora */const mudou=antes!==retrato();
     if(cur&&!items.has(cur))cur=null;
@@ -1121,7 +1121,7 @@ async function syncNow(manual){
   return res}
 function folderSyncSoon(){if(!fsOn||fsBusy)return;clearTimeout(fsT);fsT=setTimeout(syncNow,2500)}
 /* no computador o navegador pede um clique para liberar a pasta */
-function fsBar(){let b=$('#fsBar');const need=!NATIVE&&fsSupported()&&!window.__fsAdapter&&(!fsOn||fsNote==='Toque em Conectar pasta');
+function fsBar(){let b=$('#fsBar');const need=!nuvem&&!NATIVE&&fsSupported()&&!window.__fsAdapter&&(!fsOn||fsNote==='Toque em Conectar pasta');
   if(!need){b?.remove();return}
   if(!b){b=document.createElement('div');b.id='fsBar';b.style.cssText='display:flex;justify-content:center;padding:8px';b.innerHTML='<button class="btn pri">Conectar a pasta sincronizada</button>';$('#main').before(b);b.firstChild.onclick=connectFolder}}
 async function connectFolder(){
@@ -1137,11 +1137,14 @@ async function connectFolder(){
     await modal({title:'Pasta conectada',cancel:'Fechar',actions:[],body:`<p>Pasta: <b>${esc(h.name)}</b></p><p>Itens agora no Organizador: <b>${items.size}</b></p>`})}
   catch(e){fsBar();await modal({title:'A pasta não foi conectada',cancel:'Fechar',actions:[],body:`<p>Falhou ao <b>${step}</b>.</p><p>${esc(e.name||'Erro')}: ${esc(e.message||String(e))}</p><p>Tire uma foto desta mensagem.</p>`})}}
 async function syncDialog(){
+  if(nuvem)return nuvemDialog();
+  const podeNuvem=NATIVE?!!Android.driveToken:!!(window.__desktop?.driveToken||window.__drive);
   if(!fsSupported()){await modal({title:'Sincronização',cancel:'Fechar',actions:[],body:'<p>Este navegador não consegue sincronizar. No computador, abra o Organizador no <b>Google Chrome</b> ou no <b>Microsoft Edge</b>.</p>'});return}
   const where=NATIVE?`Documentos/${FS_ROOT_NAME}`:window.__desktop?(await window.__desktop.folder()||'nenhuma pasta escolhida'):(fsDir?fsDir.name:'nenhuma pasta escolhida');
   const info=`<p>Pasta: <b>${esc(where)}</b></p><p>Situação: <b>${fsOn?'Ligada':'Desligada'}</b>${fsOn&&fsLast?' · última às '+new Date(fsLast).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}</p>${fsNote?`<p>${esc(fsNote)}</p>`:''}${fsOn?'':'<p>Antes de ligar, faça um <b>backup</b> pelo menu. Depois use o Syncthing para manter essa pasta igual nos aparelhos.</p>'}<p>Nas pastas com senha o conteúdo vai criptografado; os nomes dos arquivos ficam visíveis.</p>`;
-  const r=await modal({title:'Sincronização',cancel:'Fechar',body:info,actions:fsOn?[{id:'now',label:'Sincronizar agora',primary:1},...(NATIVE?[]:[{id:'pick',label:'Trocar pasta'}]),{id:'off',label:'Desligar'}]:[{id:'on',label:NATIVE?'Ligar':'Escolher pasta',primary:1}]});
+  const r=await modal({title:'Sincronização',cancel:'Fechar',body:info,actions:[...(podeNuvem?[{id:'nuvem',label:'Usar Google Drive (nuvem)'}]:[]),...(fsOn?[{id:'now',label:'Sincronizar agora',primary:1},...(NATIVE?[]:[{id:'pick',label:'Trocar pasta'}]),{id:'off',label:'Desligar'}]:[{id:'on',label:NATIVE?'Ligar':'Escolher pasta',primary:1}])]});
   if(!r)return;
+  if(r.action==='nuvem')return ligarNuvem();
   if(window.__desktop&&r.action!=='off'&&(r.action!=='now'||!await window.__desktop.folder())){if(!await window.__desktop.pick())return;await dbDel('data','__sync');fsOn=true;setPref('fsync',true);fsNote='';await syncNow(true);return}
   if(r.action==='off'){fsOn=false;setPref('fsync',false);fsNote='';fsBar();toast('Sincronização desligada. Nada foi apagado.')}
   else if(r.action==='now'){if(!NATIVE&&!window.__fsAdapter)await connectFolder();else await syncNow(true)}
@@ -1154,6 +1157,138 @@ async function fsStart(){if(!NATIVE&&!window.__fsAdapter)fsDir=await loadHandle(
   setInterval(()=>{if(!document.hidden)syncNow()},15000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(syncNow,600)});
   fsBar();await syncNow();fsBar()}
+
+/* ---------- nuvem: Google Drive (pasta oculta do app), com tudo criptografado antes de sair ----------
+   Há uma só cópia central. O motor de sincronização enxerga a nuvem como uma "pasta": nomes e
+   conteúdos vão cifrados com a senha principal, que nunca sai do aparelho. */
+let nuvem=pref('nuvem',false);
+const chaveSync=n=>nuvem?n+'_nuvem':n;
+const b64u=u=>b64(u).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=s=>unb64(s.replace(/-/g,'+').replace(/_/g,'/'));
+const juntar=(a,b)=>{const o=new Uint8Array(a.length+b.length);o.set(a);o.set(b,a.length);return o};
+async function cifrar(key,u8){const iv=crypto.getRandomValues(new Uint8Array(12));return juntar(iv,new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,u8)))}
+async function decifrar(key,u8){return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u8.subarray(0,12)},key,u8.subarray(12)))}
+
+let tokenAtual='',tokenEspera=null;
+window.__onDriveToken=(t,erro)=>{const e=tokenEspera;tokenEspera=null;if(e)t?e.ok(t):e.falha(new Error(erro||'O Google não autorizou'))};
+async function pedirToken(interativo,velho){
+  if(NATIVE){
+    if(!Android.driveToken)throw new Error('Instale a versão nova do aplicativo');
+    return new Promise((ok,falha)=>{const t=setTimeout(()=>{tokenEspera=null;falha(new Error('O Google não respondeu'))},interativo?180000:30000);
+      tokenEspera={ok:v=>{clearTimeout(t);ok(v)},falha:e=>{clearTimeout(t);falha(e)}};Android.driveToken(!!interativo,velho||'')})}
+  if(!window.__desktop?.driveToken)throw new Error('Use o aplicativo do celular ou o programa do Windows');
+  const r=await window.__desktop.driveToken(!!interativo,!!velho);if(r.erro)throw new Error(r.erro);return r.token}
+async function pedido(metodo,url,cabecalhos={},corpo){
+  for(let t=0;;t++){
+    if(!tokenAtual)tokenAtual=await pedirToken(false);
+    const h={...cabecalhos,Authorization:'Bearer '+tokenAtual};
+    let r;
+    if(window.__desktop?.driveHttp){const x=await window.__desktop.driveHttp(metodo,url,h,corpo||null);r={status:x.status,ok:x.status>=200&&x.status<300,local:x.location,bytes:x.body}}
+    else{const x=await fetch(url,{method:metodo,headers:h,body:corpo,cache:'no-store'});r={status:x.status,ok:x.ok,local:x.headers.get('location'),bytes:new Uint8Array(await x.arrayBuffer())}}
+    if(r.status===401&&t===0){const velho=tokenAtual;tokenAtual=await pedirToken(false,velho);continue}
+    if((r.status===429||r.status>=500)&&t<3){await sleep(1000*2**t);continue}
+    return r}}
+const falhou=(r,oque)=>new Error(`Google Drive: não consegui ${oque} (erro ${r.status})`);
+const API='https://www.googleapis.com/drive/v3/files',ENVIO='https://www.googleapis.com/upload/drive/v3/files';
+const enviar=async(id,nome,u8)=>{
+  const meta=id?{}:{name:nome,parents:['appDataFolder']};
+  const a=await pedido(id?'PATCH':'POST',`${ENVIO}${id?'/'+id:''}?uploadType=resumable&fields=id,size,modifiedTime`,{'Content-Type':'application/json; charset=UTF-8'},JSON.stringify(meta));
+  if(!a.ok||!a.local)throw falhou(a,'enviar');
+  const b=await pedido('PUT',a.local,{'Content-Type':'application/octet-stream'},u8);
+  if(!b.ok)throw falhou(b,'enviar');return JSON.parse(utf.decode(b.bytes))};
+const drive=window.__drive||{
+  async list(){const out=[];let pg='';
+    do{const r=await pedido('GET',`${API}?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,size,modifiedTime)${pg?'&pageToken='+encodeURIComponent(pg):''}`);
+      if(!r.ok)throw falhou(r,'listar');const j=JSON.parse(utf.decode(r.bytes));out.push(...j.files);pg=j.nextPageToken||''}while(pg);
+    return out},
+  async stat(id){const r=await pedido('GET',`${API}/${id}?fields=id,name,size,modifiedTime`);if(r.status===404)return null;if(!r.ok)throw falhou(r,'conferir');return JSON.parse(utf.decode(r.bytes))},
+  async get(id){const r=await pedido('GET',`${API}/${id}?alt=media`);if(!r.ok)throw falhou(r,'baixar');return r.bytes},
+  create:(nome,u8)=>enviar(null,nome,u8),
+  update:(id,u8)=>enviar(id,null,u8),
+  async rename(id,nome){const r=await pedido('PATCH',`${API}/${id}?fields=id`,{'Content-Type':'application/json'},JSON.stringify({name:nome}));if(!r.ok)throw falhou(r,'renomear')},
+  async del(id){const r=await pedido('DELETE',`${API}/${id}`);if(!r.ok&&r.status!==404)throw falhou(r,'apagar')}};
+
+const ARQ_CHAVE='chave.v1';
+async function derivar(senha,sal){const m=await crypto.subtle.importKey('raw',enc.encode(senha.normalize('NFC')),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:sal,iterations:600000},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+
+const nuvemAdapter=(()=>{
+  let mapa=new Map();const nomes=new Map(),recentes=new Map(),cache=new Map();
+  const chave=async()=>{const k=await dbGet('data','__nkey');if(!k)throw new Error('Digite de novo a senha da nuvem');return k};
+  const nomeDe=async(k,p,d)=>'e.'+b64u(await cifrar(k,enc.encode(JSON.stringify(d?{p,d:1}:{p}))));
+  const abrirNome=async(k,n)=>{let x=nomes.get(n);if(!x){x=JSON.parse(utf.decode(await decifrar(k,unb64u(n.slice(2)))));nomes.set(n,x)}return x};
+  const entrada=(f,d)=>({id:f.id,dir:!!d,size:Number(f.size||0),mtime:Date.parse(f.modifiedTime)});
+  async function list(){
+    const k=await chave(),arqs=await drive.list(),vistos=new Set(arqs.map(f=>f.id));
+    /* a lista do Drive pode demorar a mostrar o que acabou de ser enviado: conferir antes de achar que sumiu */
+    for(const[id,q]of recentes){if(vistos.has(id)||Date.now()-q>180000){recentes.delete(id);continue}const f=await drive.stat(id);if(f)arqs.push(f);else recentes.delete(id)}
+    const novo=new Map();
+    for(const f of arqs.filter(f=>f.name.startsWith('e.')).sort((a,b)=>Date.parse(b.modifiedTime)-Date.parse(a.modifiedTime))){
+      let x;try{x=await abrirNome(k,f.name)}catch(e){throw new Error('A senha da nuvem não confere com os arquivos')}
+      let p=x.p;
+      if(novo.has(p)){ /* dois aparelhos criaram o mesmo caminho: guardar os dois */
+        if(x.d){await drive.del(f.id);continue}
+        if(baseOf(p).startsWith('.')){await drive.del(f.id);continue}
+        const m=/^(.*?)((\.[^./]+)?(\.cofre)?)$/.exec(p);for(let n=2;novo.has(p=`${m[1]} (conflito ${n})${m[2]}`);n++);
+        await drive.rename(f.id,await nomeDe(k,p))}
+      novo.set(p,entrada(f,x.d))}
+    for(const p of[...novo.keys()])for(let d=dirOf(p);d;d=dirOf(d))if(!novo.has(d))novo.set(d,{dir:true,size:0,mtime:0});
+    mapa=novo;return[...novo].map(([path,e])=>({path,dir:e.dir,size:e.dir?0:e.size,mtime:e.dir?0:e.mtime}))}
+  async function read(p){const e=mapa.get(p);if(!e)throw new Error('Não está na nuvem: '+baseOf(p));
+    const c=cache.get(e.id);if(c&&c.mtime===e.mtime)return c.u8;
+    const u8=await decifrar(await chave(),await drive.get(e.id));if(baseOf(p)===MARK)cache.set(e.id,{mtime:e.mtime,u8});return u8}
+  async function write(p,u8){
+    if(p.startsWith(TRASH+'/')){await dbPut('data',{quando:Date.now(),caminho:p.split('/').slice(2).join('/'),u8:u8.slice()},'lix:'+uid());return{size:u8.length,mtime:Date.now()}}
+    const k=await chave();for(let d=dirOf(p);d;d=dirOf(d))if(!mapa.has(d))await mkdir(d);
+    const e=mapa.get(p),corpo=await cifrar(k,u8),f=e&&e.id?await drive.update(e.id,corpo):await drive.create(await nomeDe(k,p),corpo);
+    const n=entrada(f);mapa.set(p,n);recentes.set(n.id,Date.now());cache.delete(n.id);return{size:n.size,mtime:n.mtime}}
+  async function mkdir(p){if(mapa.get(p)?.id)return;const k=await chave(),f=await drive.create(await nomeDe(k,p,1),await cifrar(k,new Uint8Array(0)));
+    mapa.set(p,entrada(f,1));recentes.set(f.id,Date.now());
+    if(dirOf(p)&&!mapa.get(dirOf(p))?.id)await mkdir(dirOf(p))}
+  async function remove(p){const e=mapa.get(p);if(!e||(e.dir&&[...mapa.keys()].some(q=>q.startsWith(p+'/'))))return;
+    if(e.id){await drive.del(e.id);recentes.delete(e.id)}mapa.delete(p)}
+  return{ready:async()=>!!await dbGet('data','__nkey'),list,read,write,mkdir,remove}})();
+
+async function pedirSenha(titulo,texto,nova){
+  const r=await modal({title:titulo,body:`<p>${texto}</p>${nova?pwFields('Senha da nuvem','Repita a senha').replace(/<p>.*<\/p>/,''):'<label class="f" for="pw">Senha da nuvem</label><input type="password" id="pw" name="p1">'}`,actions:[{id:'ok',label:'Continuar',primary:1}],
+    validate:v=>nova?((v.p1||'').length<10?'Use pelo menos 10 letras. Uma frase é melhor.':v.p1!==v.p2?'As duas senhas estão diferentes.':null):(v.p1?null:'Digite a senha.')});
+  return r?r.values.p1:null}
+async function ligarNuvem(){
+  try{toast('Entrando no Google…',0);tokenAtual=await pedirToken(true);
+    const arqs=await drive.list(),kf=arqs.filter(f=>f.name===ARQ_CHAVE).sort((a,b)=>Date.parse(a.modifiedTime)-Date.parse(b.modifiedTime))[0];$('.toast')?.remove();
+    let key,receber=false;
+    if(!kf){
+      const s=await pedirSenha('Criar a senha da nuvem',`Este será o <b>primeiro aparelho</b>: os <b>${items.size}</b> itens daqui serão enviados. <b>Anote a senha num papel</b>. Se esquecer, ninguém recupera o que está na nuvem.`,true);if(!s)return;
+      const sal=crypto.getRandomValues(new Uint8Array(16));toast('Preparando…',0);key=await derivar(s,sal);
+      await drive.create(ARQ_CHAVE,enc.encode(JSON.stringify({sal:b64(sal),prova:b64(await cifrar(key,enc.encode('organizador')))})))}
+    else{const j=JSON.parse(utf.decode(await drive.get(kf.id)));
+      for(let msg='Já existem arquivos na nuvem. Digite a mesma senha usada no primeiro aparelho.';;msg='<b>Senha incorreta.</b> Tente de novo.'){
+        const s=await pedirSenha('Senha da nuvem',msg);if(!s)return;toast('Conferindo…',0);key=await derivar(s,unb64(j.sal));
+        try{await decifrar(key,unb64(j.prova));break}catch(e){$('.toast')?.remove()}}
+      $('.toast')?.remove();
+      if(items.size){const r=await modal({title:'O que fazer com este aparelho?',body:`<p>Há <b>${items.size}</b> itens guardados aqui.</p><p><b>Ficar igual à nuvem</b>: recomendado. O que está no aplicativo deste aparelho é substituído pela cópia da nuvem.</p><p><b>Juntar</b>: envia também o que há aqui. Coisas que você já tinha apagado podem voltar.</p>`,actions:[{id:'igual',label:'Ficar igual à nuvem',primary:1},{id:'juntar',label:'Juntar'}]});
+        if(!r)return;receber=r.action==='igual'}}
+    while(fsBusy)await sleep(100);
+    if(receber){for(const id of[...items.keys()])await dropLocal(id);cur=null}
+    await dbPut('data',key,'__nkey');await dbDel('data','__sync_nuvem');await dbDel('data','__apagados_nuvem');
+    nuvem=true;setPref('nuvem',true);fsOn=true;setPref('fsync',true);fsNote='';render();fsBar();
+    toast('Sincronizando com a nuvem. Deixe o aplicativo aberto.',0);await syncNow(true)}
+  catch(e){$('.toast')?.remove();await modal({title:'A nuvem não foi ligada',cancel:'Fechar',actions:[],body:`<p>${esc(e.message||String(e))}</p><p>Tire uma foto desta mensagem.</p>`})}}
+async function lixeiraNuvem(){
+  const L=[];for(const v of await dbAll('data'))if(v&&v.quando&&v.u8)L.push(v);L.sort((a,b)=>b.quando-a.quando);
+  const r=await modal({title:'Apagados pela sincronização',cancel:'Fechar',actions:L.length?[{id:'ok',label:'Recuperar',primary:1}]:[],body:L.length?`<div class="tree">${L.slice(0,100).map((v,i)=>`<label><input type="radio" name="i" value="${i}">${esc(v.caminho)}</label>`).join('')}</div>`:'<p>Nada por aqui.</p>'});
+  if(!r||r.values.i===undefined)return;
+  const v=L[r.values.i],n=await applyRemote(baseOf(v.caminho),v.u8,null,new Map());
+  if(!n){toast('Estava numa pasta com senha e não dá para recuperar por aqui',5000);return}
+  render();folderSyncSoon();toast('Recuperado na tela inicial')}
+async function nuvemDialog(){
+  const r=await modal({title:'Nuvem (Google Drive)',cancel:'Fechar',body:`<p>Situação: <b>Ligada</b>${fsLast?' · última às '+new Date(fsLast).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}</p>${fsNote?`<p>${esc(fsNote)}</p>`:''}<p>Tudo vai criptografado, inclusive os nomes.</p>`,
+    actions:[{id:'now',label:'Sincronizar agora',primary:1},{id:'lix',label:'Apagados'},{id:'login',label:'Entrar no Google'},{id:'off',label:'Desligar'}]});
+  if(!r)return;
+  if(r.action==='now')await syncNow(true);
+  else if(r.action==='lix')await lixeiraNuvem();
+  else if(r.action==='login'){try{tokenAtual=await pedirToken(true);await syncNow(true)}catch(e){toast(e.message,6000)}}
+  else{nuvem=false;setPref('nuvem',false);fsOn=false;setPref('fsync',false);fsNote='';tokenAtual='';fsBar();toast('Nuvem desligada. Nada foi apagado.')}}
 
 /* ---------- início ---------- */
 async function seed(){const now=Date.now(),mk=(name,parentId,extra={})=>{const it={id:uid(),kind:'folder',parentId,name,created:now,updated:now,...extra};items.set(it.id,it);return it};

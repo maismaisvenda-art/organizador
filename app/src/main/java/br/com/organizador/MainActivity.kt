@@ -1,5 +1,12 @@
 package br.com.organizador
 
+import kotlin.concurrent.thread
+import androidx.activity.result.IntentSenderRequest
+import com.google.android.gms.auth.GoogleAuthUtil
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
@@ -62,6 +69,36 @@ class MainActivity : ComponentActivity() {
     private class Tx(val file: File, val name: String, val mime: String)
     private val transfers = ConcurrentHashMap<String, Tx>()
     private val storageRoot: File get() = Environment.getExternalStorageDirectory()
+
+    /* Google Drive: o próprio Android pede a autorização; o app só recebe um acesso temporário à sua pasta oculta */
+    private val driveLogin = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        val data = res.data
+        if (data == null) sendDriveToken(null, "Entrada no Google cancelada")
+        else try {
+            sendDriveToken(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).accessToken, null)
+        } catch (e: ApiException) {
+            sendDriveToken(null, "O Google não autorizou (código ${e.statusCode})")
+        }
+    }
+
+    private fun sendDriveToken(token: String?, erro: String?) {
+        web.evaluateJavascript("window.__onDriveToken&&window.__onDriveToken(" +
+            JSONObject.quote(token ?: "") + "," + JSONObject.quote(erro ?: "") + ")", null)
+    }
+
+    private fun askDriveToken(interactive: Boolean) {
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.appdata")))
+            .build()
+        Identity.getAuthorizationClient(this).authorize(request)
+            .addOnSuccessListener { result ->
+                val pending = result.pendingIntent
+                if (!result.hasResolution() || pending == null) sendDriveToken(result.accessToken, null)
+                else if (interactive) driveLogin.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                else sendDriveToken(null, "Entre no Google pela tela Sincronização")
+            }
+            .addOnFailureListener { sendDriveToken(null, "Google: ${it.message}") }
+    }
 
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val cb = fileCallback
@@ -508,6 +545,14 @@ class MainActivity : ComponentActivity() {
     /* ---------------- ponte com a interface (JavaScript) ---------------- */
 
     inner class Bridge {
+        @JavascriptInterface
+        fun driveToken(interactive: Boolean, oldToken: String) {
+            thread {
+                if (oldToken.isNotEmpty()) runCatching { GoogleAuthUtil.clearToken(this@MainActivity, oldToken) }
+                runOnUiThread { askDriveToken(interactive) }
+            }
+        }
+
         @JavascriptInterface
         fun hasAllFiles(): Boolean = hasStorage()
 
@@ -965,8 +1010,15 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun syncRemove(rel: String) {
             val f = syncFile(rel) ?: return
-            if (hasStorage()) f.delete()
+            if (!hasStorage()) return
+            // temporários do Windows e do Word não são documentos: não podem segurar uma pasta apagada
+            val dentro = if (f.isDirectory) f.listFiles() else null
+            if (dentro != null && dentro.all { it.isFile && lixo(it.name) }) dentro.forEach { it.delete() }
+            f.delete()
         }
+
+        private fun lixo(n: String) =
+            n.startsWith("~$") || n.equals("desktop.ini", true) || n.equals("thumbs.db", true)
 
         @JavascriptInterface
         fun openPath(path: String) {

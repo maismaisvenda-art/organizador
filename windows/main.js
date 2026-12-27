@@ -1,5 +1,5 @@
 // Organizador para Windows: a mesma tela do app, com acesso direto à pasta sincronizada.
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, safeStorage } = require('electron')
 const fs = require('fs/promises')
 const path = require('path')
 const os = require('os')
@@ -24,6 +24,7 @@ function inside (rel) {
   return path.join(root, ...parts)
 }
 
+const lixo = n => /^~\$|^desktop\.ini$|^thumbs\.db$/i.test(n)
 const skip = n => (n.startsWith('.') && n !== '.cofre.json' && n !== '.organizador-sync') || /^~\$|\.tmp$|^desktop\.ini$|^thumbs\.db$/i.test(n)
 
 async function list () {
@@ -68,7 +69,12 @@ const handlers = {
   // apaga um arquivo ou uma pasta vazia; nunca uma pasta com conteúdo
   remove: async rel => {
     const p = inside(rel)
-    try { if (await isDir(p)) { await fs.chmod(p, 0o777).catch(() => {}); await fs.rmdir(p) } else await fs.unlink(p) } catch {}
+    try { if (await isDir(p)) {
+        // temporários do Windows e do Word não são documentos: não podem segurar uma pasta apagada
+        const dentro = await fs.readdir(p, { withFileTypes: true })
+        if (dentro.every(e => e.isFile() && lixo(e.name))) for (const e of dentro) await fs.unlink(path.join(p, e.name)).catch(() => {})
+        await fs.chmod(p, 0o777).catch(() => {}); await fs.rmdir(p)
+      } else await fs.unlink(p) } catch {}
   }
 }
 
@@ -92,6 +98,78 @@ handlers.open = async (name, data) => {
   await fs.writeFile(out, Buffer.from(data))
   const err = await shell.openPath(out)
   return err ? 'Não há um programa no computador para abrir este arquivo.' : ''
+}
+
+/* ---------- Google Drive: entrar pelo navegador e guardar o acesso protegido pelo Windows ---------- */
+const crypto = require('crypto')
+const http = require('http')
+const gFile = () => path.join(app.getPath('userData'), 'google.bin')
+let gCfg = null; let gTok = null
+async function gLoad () {
+  if (gCfg) return gCfg
+  try { gCfg = JSON.parse(safeStorage.decryptString(await fs.readFile(gFile()))) } catch { gCfg = {} }
+  return gCfg
+}
+const gSave = async () => fs.writeFile(gFile(), safeStorage.encryptString(JSON.stringify(gCfg)))
+async function gPost (params) {
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams(params) })
+  const j = await r.json()
+  if (!r.ok) throw Object.assign(new Error('Google: ' + (j.error_description || j.error || r.status)), { code: j.error })
+  return j
+}
+async function gLogin () {
+  const state = crypto.randomBytes(16).toString('hex'); const verifier = crypto.randomBytes(48).toString('base64url')
+  let done
+  const codigo = new Promise((resolve, reject) => { done = { resolve, reject } })
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1')
+    if (u.searchParams.get('state') !== state) { res.writeHead(404); return res.end() }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.end('<h2>Pronto. Pode fechar esta aba e voltar ao Organizador.</h2>')
+    u.searchParams.get('code') ? done.resolve(u.searchParams.get('code')) : done.reject(new Error('Acesso não autorizado no Google'))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const redirect = 'http://127.0.0.1:' + server.address().port
+  const t = setTimeout(() => done.reject(new Error('Tempo esgotado esperando o Google')), 180000)
+  try {
+    await shell.openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: gCfg.id, redirect_uri: redirect, response_type: 'code', scope: 'https://www.googleapis.com/auth/drive.appdata', state,
+      code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent select_account' }))
+    const code = await codigo
+    const j = await gPost({ client_id: gCfg.id, client_secret: gCfg.secret, code, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirect })
+    gCfg.refresh = j.refresh_token; await gSave()
+    gTok = { v: j.access_token, ate: Date.now() + (j.expires_in - 60) * 1000 }
+  } finally { clearTimeout(t); server.close() }
+}
+async function gToken (interativo, renovar) {
+  await gLoad()
+  if (renovar) gTok = null
+  if (!gCfg.id) {
+    if (!interativo) throw new Error('Entre no Google pela tela Sincronização')
+    const r = await dialog.showOpenDialog(win, { title: 'Escolha o arquivo JSON que você baixou do Google', defaultPath: app.getPath('downloads'), filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) throw new Error('Nenhum arquivo escolhido')
+    const j = JSON.parse(await fs.readFile(r.filePaths[0], 'utf8')).installed
+    if (!j || !j.client_id || !j.client_secret) throw new Error('Este não é o JSON do "App para computador"')
+    gCfg = { id: j.client_id, secret: j.client_secret }; await gSave()
+  }
+  if (gTok && gTok.ate > Date.now()) return gTok.v
+  if (gCfg.refresh) {
+    try {
+      const j = await gPost({ client_id: gCfg.id, client_secret: gCfg.secret, refresh_token: gCfg.refresh, grant_type: 'refresh_token' })
+      gTok = { v: j.access_token, ate: Date.now() + (j.expires_in - 60) * 1000 }
+      return gTok.v
+    } catch (e) { if (e.code !== 'invalid_grant') throw e; gCfg.refresh = ''; await gSave() }
+  }
+  if (!interativo) throw new Error('O Google pede para entrar de novo (tela Sincronização)')
+  await gLogin()
+  return gTok.v
+}
+handlers.driveToken = async (interativo, renovar) => { try { return { token: await gToken(interativo, renovar) } } catch (e) { return { erro: e.message } } }
+/* os pedidos ao Drive saem por aqui; só para os endereços do Drive */
+handlers.driveHttp = async (method, url, headers, body) => {
+  if (!String(url).startsWith('https://www.googleapis.com/')) throw new Error('Endereço não permitido')
+  const r = await fetch(url, { method, headers, body: body ? (typeof body === 'string' ? body : Buffer.from(body)) : undefined })
+  return { status: r.status, location: r.headers.get('location'), body: new Uint8Array(await r.arrayBuffer()) }
 }
 
 const external = url => { if (/^(https?|mailto|tel):/i.test(url)) shell.openExternal(url) }
