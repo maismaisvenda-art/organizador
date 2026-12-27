@@ -68,7 +68,7 @@ const handlers = {
   // apaga um arquivo ou uma pasta vazia; nunca uma pasta com conteúdo
   remove: async rel => {
     const p = inside(rel)
-    try { if (await isDir(p)) await fs.rmdir(p); else await fs.unlink(p) } catch {}
+    try { if (await isDir(p)) { await fs.chmod(p, 0o777).catch(() => {}); await fs.rmdir(p) } else await fs.unlink(p) } catch {}
   }
 }
 
