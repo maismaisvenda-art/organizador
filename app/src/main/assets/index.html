@@ -1104,11 +1104,12 @@ async function runSync(){
   await dbPut('data',base,chaveSync('__sync'));return res}
 
 const fsIdle=()=>!edOpen&&!fmOpen&&!selMode&&!document.querySelector('.ov')&&!inboxBusy;
+let fsDesde=0;
 async function syncNow(manual){
   if(!fsOn||!fsSupported())return;
   if(fsHold)return;
-  if(fsBusy||!fsIdle()){fsAgain=true;if(!manual)return;if(fsBusy)return}
-  fsBusy=true;let res=null;
+  if(fsBusy||!fsIdle()){fsAgain=true;if(!manual)return;if(fsBusy){toast('Ainda estou sincronizando. Deixe o aplicativo aberto.',4000);return}}
+  fsBusy=true;fsDesde=Date.now();let res=null;
   try{if(!await fsA().ready()){fsNote=nuvem?'Digite de novo a senha da nuvem':NATIVE?'Falta permitir o acesso aos arquivos':'Toque em Conectar pasta';fsBar();return}
     fsNote='';const retrato=()=>[...items.values()].map(i=>i.id+'/'+i.name+'/'+i.parentId+'/'+(i.lock?1:0)).sort().join('|'),antes=retrato();res=await runSync();fsLast=Date.now();setPref('fsyncLast',fsLast);
     /* pastas novas ou apagadas também precisam aparecer na tela na hora */const mudou=antes!==retrato();
@@ -1184,7 +1185,10 @@ async function pedido(metodo,url,cabecalhos={},corpo){
     const h={...cabecalhos,Authorization:'Bearer '+tokenAtual};
     let r;
     if(window.__desktop?.driveHttp){const x=await window.__desktop.driveHttp(metodo,url,h,corpo||null);r={status:x.status,ok:x.status>=200&&x.status<300,local:x.location,bytes:x.body}}
-    else{const x=await fetch(url,{method:metodo,headers:h,body:corpo,cache:'no-store'});r={status:x.status,ok:x.ok,local:x.headers.get('location'),bytes:new Uint8Array(await x.arrayBuffer())}}
+    else{const parar=new AbortController(),limite=window.__limite||(corpo&&corpo.length>2e6||url.includes('alt=media')?600000:45000),relogio=setTimeout(()=>parar.abort(),limite);
+      try{const x=await fetch(url,{method:metodo,headers:h,body:corpo,cache:'no-store',signal:parar.signal});r={status:x.status,ok:x.ok,local:x.headers.get('location'),bytes:new Uint8Array(await x.arrayBuffer())}}
+      catch(e){if(t<2){await sleep(1000);continue}throw new Error('A internet não respondeu. Vou tentar de novo sozinho.')}
+      finally{clearTimeout(relogio)}}
     if(r.status===401&&t===0){const velho=tokenAtual;tokenAtual=await pedirToken(false,velho);continue}
     if((r.status===429||r.status>=500)&&t<3){await sleep(1000*2**t);continue}
     return r}}
@@ -1282,7 +1286,7 @@ async function lixeiraNuvem(){
   if(!n){toast('Estava numa pasta com senha e não dá para recuperar por aqui',5000);return}
   render();folderSyncSoon();toast('Recuperado na tela inicial')}
 async function nuvemDialog(){
-  const r=await modal({title:'Nuvem (Google Drive)',cancel:'Fechar',body:`<p>Situação: <b>Ligada</b>${fsLast?' · última às '+new Date(fsLast).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}</p>${fsNote?`<p>${esc(fsNote)}</p>`:''}<p>Tudo vai criptografado, inclusive os nomes.</p>`,
+  const r=await modal({title:'Nuvem (Google Drive)',cancel:'Fechar',body:`<p>Situação: <b>Ligada</b>${fsLast?' · última às '+new Date(fsLast).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}</p>${fsNote?`<p>${esc(fsNote)}</p>`:''}${fsBusy?`<p><b>Sincronizando agora</b>, há ${Math.max(1,Math.round((Date.now()-fsDesde)/60000))} min.</p>`:''}<p>Tudo vai criptografado, inclusive os nomes.</p>`,
     actions:[{id:'now',label:'Sincronizar agora',primary:1},{id:'lix',label:'Apagados'},{id:'login',label:'Entrar no Google'},{id:'off',label:'Desligar'}]});
   if(!r)return;
   if(r.action==='now')await syncNow(true);
