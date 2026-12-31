@@ -172,6 +172,26 @@ handlers.driveHttp = async (method, url, headers, body) => {
   return { status: r.status, location: r.headers.get('location'), body: new Uint8Array(await r.arrayBuffer()) }
 }
 
+/* ---------- pasta de entrada: o que for salvo nela entra sozinho no Organizador ---------- */
+const inboxDir = () => path.join(app.getPath('downloads'), 'Para o Organizador')
+const inboxFile = name => {
+  if (!name || path.basename(name) !== name) throw new Error('Nome inválido')
+  return path.join(inboxDir(), name)
+}
+handlers.inboxList = async () => {
+  await fs.mkdir(inboxDir(), { recursive: true })
+  const out = []
+  for (const e of await fs.readdir(inboxDir(), { withFileTypes: true })) {
+    if (!e.isFile() || /^[.~]|^desktop\.ini$|^thumbs\.db$|\.(crdownload|tmp|part|partial)$/i.test(e.name)) continue
+    const s = await fs.stat(inboxFile(e.name)).catch(() => null)
+    if (s && s.size && Date.now() - s.mtimeMs > 3000) out.push({ name: e.name, size: s.size })
+  }
+  return out
+}
+handlers.inboxRead = async name => new Uint8Array(await fs.readFile(inboxFile(name)))
+handlers.inboxDone = async name => shell.trashItem(inboxFile(name))
+handlers.inboxOpen = async () => { await fs.mkdir(inboxDir(), { recursive: true }); await shell.openPath(inboxDir()) }
+
 const external = url => { if (/^(https?|mailto|tel):/i.test(url)) shell.openExternal(url) }
 
 function createWindow () {
